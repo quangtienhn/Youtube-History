@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube History</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 24px; }
+  .card { background: #1d1d1d; border: 1px solid #333; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  button { background: #c00; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; margin-right: 8px; }
+  button.secondary { background: #333; }
+  button:disabled { opacity: .5; cursor: wait; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid #2a2a2a; text-align: left; vertical-align: top; }
+  a { color: #6cf; text-decoration: none; } a:hover { text-decoration: underline; }
+  .ok { color: #7e7; } .bad { color: #f88; } .muted { color: #999; font-size: 13px; }
+  iframe { width: 100%; height: 640px; border: 1px solid #333; border-radius: 8px; background: #000; }
+  input[type=date] { background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; padding: 6px; }
+</style>
+</head>
+<body>
+<h1>YouTube History — clip đã mở trong nhà</h1>
+
+<div class="card">
+  <div>Phiên đăng nhập: <b id="session">…</b> <span id="sessionDetail" class="muted"></span></div>
+  <div>Lần poll cuối: <span id="lastPoll">…</span></div>
+  <div>Hôm nay: <b id="todayCount">…</b> clip</div>
+  <p class="muted">Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem
+  (poll mỗi <span id="pollMinutes">10</span> phút), không phải giờ bấm play chính xác.
+  Xem lại cùng một clip có thể không được đếm thêm. Lần poll đầu tiên chỉ làm mốc,
+  không tính các clip cũ vào hôm nay.</p>
+  <button id="btnPoll">Poll ngay</button>
+  <button id="btnLogin" class="secondary">Đăng nhập / Làm mới phiên</button>
+  <button id="btnCleanup" class="secondary">Dọn đợt ghi nhận bất thường</button>
+  <span id="msg" class="muted"></span>
+</div>
+
+<div class="card" id="loginCard" style="display:none">
+  <h2>Đăng nhập YouTube (tài khoản riêng của gia đình)</h2>
+  <p class="muted">Đăng nhập trong khung dưới đây, xong bấm “Xong”. Add-on không lưu mật khẩu,
+  chỉ giữ phiên đăng nhập trong profile Chromium của add-on.</p>
+  <iframe id="vncFrame" title="Trình duyệt đăng nhập"></iframe>
+  <p>
+    <button id="btnFinish">Xong — lưu phiên &amp; poll thử</button>
+    <button id="btnCancel" class="secondary">Huỷ</button>
+  </p>
+</div>
+
+<div class="card">
+  <h2>Danh sách clip theo ngày</h2>
+  <input type="date" id="datePicker">
+  <button id="btnLoad" class="secondary">Xem</button>
+  <a id="exportCsv" href="#">Xuất CSV</a> · <a id="exportJson" href="#">Xuất JSON</a>
+  <table>
+    <thead><tr><th>Giờ thấy</th><th>Clip</th><th>Kênh</th></tr></thead>
+    <tbody id="clipRows"><tr><td colspan="3" class="muted">Đang tải…</td></tr></tbody>
+  </table>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let today = null;
+function setMsg(t) { $('msg').textContent = t || ''; }
+
+function formatPollResult(res) {
+  if (!res) return 'Không có kết quả.';
+  const time = res.at ? new Date(res.at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'}) : '';
+  if (res.status === 'ok') {
+    let t = 'Poll OK' + (time ? ' lúc ' + time : '');
+    if (res.baseline) t += ', đã ghi mốc lịch sử (clip cũ không tính vào hôm nay)';
+    else if (res.new_events > 0) t += ', thêm ' + res.new_events + ' clip mới';
+    else t += ', không có clip mới';
+    if (res.alerts > 0) t += ' — ⚠️ ' + res.alerts + ' clip khớp từ khoá nhạy cảm';
+    return t + '.';
+  }
+  if (res.status === 'need_login') return 'Cần đăng nhập lại: ' + (res.detail || 'phiên đăng nhập đã hết hạn.');
+  if (res.status === 'busy') return 'Đang có lượt poll khác chạy, thử lại sau.';
+  return 'Poll lỗi: ' + (res.detail || res.status || 'không rõ nguyên nhân');
+}
+
+async function refreshStatus() {
+  const r = await fetch('api/status');
+  const s = await r.json();
+  today = s.today;
+  const el = $('session');
+  if (s.session_state === 'OK') { el.textContent = 'OK'; el.className = 'ok'; }
+  else if (s.session_state === 'NEED_LOGIN') { el.textContent = 'CẦN ĐĂNG NHẬP LẠI'; el.className = 'bad'; }
+  else { el.textContent = 'Chưa rõ (chưa poll lần nào)'; el.className = ''; }
+  $('sessionDetail').textContent = s.session_detail || '';
+  $('lastPoll').textContent = s.last_poll_at ? new Date(s.last_poll_at).toLocaleString('vi-VN') : 'chưa có';
+  $('todayCount').textContent = s.today_count;
+  $('pollMinutes').textContent = s.poll_minutes;
+  if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
+  if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
+}
+
+async function loadClips() {
+  const date = $('datePicker').value || today;
+  $('exportCsv').href = 'api/export?format=csv&date=' + date;
+  $('exportJson').href = 'api/export?format=json&date=' + date;
+  const r = await fetch('api/clips?date=' + date);
+  const data = await r.json();
+  const tbody = $('clipRows');
+  tbody.innerHTML = '';
+  if (!data.clips.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted">Không có clip nào được ghi nhận ngày này.</td></tr>';
+    return;
+  }
+  for (const c of data.clips) {
+    const tr = document.createElement('tr');
+    const time = new Date(c.first_seen_at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'});
+    tr.innerHTML = '<td></td><td><a target="_blank" rel="noopener"></a></td><td></td>';
+    tr.children[0].textContent = time;
+    const a = tr.querySelector('a');
+    a.href = c.url; a.textContent = c.title;
+    tr.children[2].textContent = c.channel || '';
+    tbody.appendChild(tr);
+  }
+}
+
+function showLoginFrame() {
+  const prefix = location.pathname.replace(/\/$/, '');
+  const wsPath = (prefix + '/novnc/websockify').replace(/^\//, '');
+  $('vncFrame').src = 'novnc/vnc.html?autoconnect=true&resize=scale&path=' + encodeURIComponent(wsPath);
+  $('loginCard').style.display = 'block';
+}
+
+$('btnPoll').onclick = async () => {
+  $('btnPoll').disabled = true; setMsg('Đang poll…');
+  try {
+    const r = await fetch('api/poll', {method: 'POST'});
+    const res = await r.json();
+    setMsg(formatPollResult(res));
+  } catch (e) { setMsg('Lỗi: ' + e); }
+  $('btnPoll').disabled = false;
+  refreshStatus(); loadClips();
+};
+
+$('btnCleanup').onclick = async () => {
+  $('btnCleanup').disabled = true;
+  try {
+    const r = await fetch('api/cleanup/preview');
+    const {batch} = await r.json();
+    if (!batch) {
+      setMsg('Không có đợt ghi nhận bất thường nào hôm nay (không có phút nào ghi từ 20 clip trở lên).');
+    } else if (confirm('Xoá ' + batch.count + ' clip được ghi nhận cùng lúc ' + batch.minute +
+                       ' hôm nay? Chỉ xoá đúng đợt này, các clip khác giữ nguyên.')) {
+      const r2 = await fetch('api/cleanup', {method: 'POST'});
+      const res = await r2.json();
+      setMsg(res.deleted
+        ? 'Đã xoá ' + res.deleted + ' clip của đợt ' + res.minute + '.'
+        : 'Không có gì để dọn.');
+      refreshStatus(); loadClips();
+    }
+  } catch (e) { setMsg('Lỗi: ' + e); }
+  $('btnCleanup').disabled = false;
+};
+
+$('btnLogin').onclick = async () => {
+  $('btnLogin').disabled = true; setMsg('Đang mở trình duyệt đăng nhập…');
+  try {
+    const r = await fetch('api/login/start', {method: 'POST'});
+    const res = await r.json();
+    if (!r.ok) setMsg('Lỗi: ' + (res.error || r.status));
+    else { setMsg(''); showLoginFrame(); }
+  } catch (e) { setMsg('Lỗi: ' + e); }
+  $('btnLogin').disabled = false;
+};
+
+$('btnFinish').onclick = async () => {
+  $('btnFinish').disabled = true; setMsg('Đang lưu phiên và poll thử…');
+  try {
+    const r = await fetch('api/login/finish', {method: 'POST'});
+    const res = await r.json();
+    if (!r.ok) setMsg('Lỗi: ' + (res.error || r.status));
+    else {
+      setMsg('Đã lưu phiên (' + res.cookies + ' cookie). ' + formatPollResult(res.poll));
+      $('loginCard').style.display = 'none';
+      $('vncFrame').src = 'about:blank';
+    }
+  } catch (e) { setMsg('Lỗi: ' + e); }
+  $('btnFinish').disabled = false;
+  refreshStatus(); loadClips();
+};
+
+$('btnCancel').onclick = async () => {
+  await fetch('api/login/cancel', {method: 'POST'});
+  $('loginCard').style.display = 'none';
+  $('vncFrame').src = 'about:blank';
+  refreshStatus();
+};
+
+$('btnLoad').onclick = loadClips;
+refreshStatus();
+setInterval(refreshStatus, 60000);
+</script>
+</body>
+</html>

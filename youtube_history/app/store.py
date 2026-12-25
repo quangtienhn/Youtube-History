@@ -1,0 +1,241 @@
+"""SQLite statistics store + ordered snapshot files.
+
+The SQLite DB (events/polls/state) is included in HA backups. Snapshot
+files live in /data/snapshots and are excluded from backups via
+backup_exclude in config.yaml.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from .history import Clip
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    duration REAL,
+    first_seen_at TEXT NOT NULL,
+    seen_date TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_date ON events(seen_date, first_seen_at);
+CREATE TABLE IF NOT EXISTS polls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    entries_count INTEGER NOT NULL DEFAULT 0,
+    new_events INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+# Session states shown in the UI.
+STATE_OK = "OK"
+STATE_NEED_LOGIN = "NEED_LOGIN"
+STATE_UNKNOWN = "UNKNOWN"
+
+
+class Store:
+    def __init__(self, db_file: Path, snapshots_dir: Path, tz_name: str = "Asia/Saigon"):
+        self.db_file = db_file
+        self.snapshots_dir = snapshots_dir
+        try:
+            self.tz = ZoneInfo(tz_name)
+        except Exception:  # noqa: BLE001 - no tzdata in some environments
+            # Asia/Saigon has no DST; fixed UTC+7 is equivalent.
+            self.tz = timezone(timedelta(hours=7))
+        self._lock = threading.Lock()
+        self.snapshots_dir.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_file, timeout=10)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def now(self) -> datetime:
+        return datetime.now(self.tz)
+
+    # ---- state ---------------------------------------------------------
+    def get_state(self, key: str, default: str = "") -> str:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_state(self, key: str, value: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO state(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
+
+    # ---- snapshots -----------------------------------------------------
+    def latest_snapshot_ids(self) -> list[str] | None:
+        files = sorted(self.snapshots_dir.glob("snapshot-*.json"))
+        if not files:
+            return None
+        try:
+            data = json.loads(files[-1].read_text(encoding="utf-8"))
+            return [str(v) for v in data.get("video_ids", [])]
+        except (OSError, ValueError):
+            return None
+
+    def save_snapshot(self, clips: list[Clip], taken_at: datetime, keep_days: int = 14) -> None:
+        name = "snapshot-" + taken_at.strftime("%Y%m%dT%H%M%S") + ".json"
+        payload = {
+            "taken_at": taken_at.isoformat(),
+            "video_ids": [c.video_id for c in clips],
+            "clips": [c.to_dict() for c in clips],
+        }
+        (self.snapshots_dir / name).write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+        )
+        cutoff = taken_at - timedelta(days=keep_days)
+        for old in self.snapshots_dir.glob("snapshot-*.json"):
+            try:
+                stamp = datetime.strptime(old.stem.removeprefix("snapshot-"), "%Y%m%dT%H%M%S")
+                if stamp.replace(tzinfo=self.tz) < cutoff:
+                    old.unlink()
+            except (ValueError, OSError):
+                continue
+
+    # ---- events / polls ------------------------------------------------
+    def record_events(self, clips: list[Clip], seen_at: datetime) -> int:
+        if not clips:
+            return 0
+        seen_date = seen_at.strftime("%Y-%m-%d")
+        with self._lock, self._connect() as conn:
+            conn.executemany(
+                "INSERT INTO events(video_id,title,channel,url,duration,first_seen_at,seen_date)"
+                " VALUES(?,?,?,?,?,?,?)",
+                [
+                    (c.video_id, c.title, c.channel, c.url, c.duration,
+                     seen_at.isoformat(), seen_date)
+                    for c in clips
+                ],
+            )
+        return len(clips)
+
+    def events_missing_channel(self, limit: int = 20) -> list[dict]:
+        """Most recent events with empty channel (for backfill)."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id,video_id,title,url FROM events"
+                " WHERE channel='' ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_channel(self, video_id: str, channel: str) -> int:
+        """Fill channel for all events of a video that lack one."""
+        if not channel:
+            return 0
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE events SET channel=? WHERE video_id=? AND channel=''",
+                (channel, video_id),
+            )
+            return cur.rowcount
+
+    def record_poll(self, started: datetime, status: str, detail: str = "",
+                    entries: int = 0, new_events: int = 0) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO polls(started_at,finished_at,status,detail,entries_count,new_events)"
+                " VALUES(?,?,?,?,?,?)",
+                (started.isoformat(), self.now().isoformat(), status, detail[:2000],
+                 entries, new_events),
+            )
+
+    def clips_for_date(self, date_str: str) -> list[dict]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT video_id,title,channel,url,duration,first_seen_at FROM events"
+                " WHERE seen_date=? ORDER BY first_seen_at, id",
+                (date_str,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def recent_dates(self, limit: int = 31) -> list[dict]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT seen_date AS date, COUNT(*) AS count FROM events"
+                " GROUP BY seen_date ORDER BY seen_date DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def last_poll(self) -> dict | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT started_at,finished_at,status,detail,entries_count,new_events"
+                " FROM polls ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return dict(row) if row else None
+
+    def today_count(self) -> int:
+        return len(self.clips_for_date(self.now().strftime("%Y-%m-%d")))
+
+    # ---- abnormal batch cleanup ---------------------------------------
+    # A "flood" batch is many events recorded in the same minute (e.g.
+    # the pre-0.2.1 set-difference diff after widening history_depth).
+    CLEANUP_MIN_BATCH = 20
+
+    def largest_batch_today(self, min_count: int = CLEANUP_MIN_BATCH) -> dict | None:
+        """Largest same-minute batch of today's events, if >= min_count.
+
+        Returns {"minute": "HH:MM", "count": n, "first_seen_at": iso}
+        or None when no batch reaches the threshold.
+        """
+        today = self.now().strftime("%Y-%m-%d")
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT substr(first_seen_at, 1, 16) AS minute_key,"
+                " MIN(first_seen_at) AS first_seen_at, COUNT(*) AS count"
+                " FROM events WHERE seen_date=?"
+                " GROUP BY minute_key ORDER BY count DESC, minute_key ASC LIMIT 1",
+                (today,),
+            ).fetchone()
+        if row is None or row["count"] < min_count:
+            return None
+        return {
+            "minute": row["minute_key"][11:16],
+            "count": row["count"],
+            "first_seen_at": row["first_seen_at"],
+        }
+
+    def delete_largest_batch_today(self, min_count: int = CLEANUP_MIN_BATCH) -> dict:
+        """Delete today's largest same-minute batch if it is abnormal.
+
+        Only events from that one minute today are removed. Returns
+        {"deleted": n, "minute": "HH:MM"} or {"deleted": 0} when there
+        is nothing abnormal to clean.
+        """
+        batch = self.largest_batch_today(min_count)
+        if batch is None:
+            return {"deleted": 0}
+        today = self.now().strftime("%Y-%m-%d")
+        minute_key = batch["first_seen_at"][:16]
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM events WHERE seen_date=?"
+                " AND substr(first_seen_at, 1, 16)=?",
+                (today, minute_key),
+            )
+            deleted = cur.rowcount
+        return {"deleted": deleted, "minute": batch["minute"]}

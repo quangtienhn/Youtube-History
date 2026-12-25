@@ -1,0 +1,80 @@
+"""HA notifications/events via the Supervisor API proxy.
+
+All functions are best-effort and never raise: a failed notification must
+not crash the add-on or fail a poll.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import urllib.request
+
+log = logging.getLogger(__name__)
+
+NOTIFICATION_ID = "youtube_history_need_login"
+SENSITIVE_EVENT = "youtube_history_sensitive_clip"
+
+
+def _post(path: str, payload: dict) -> bool:
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    if not token:
+        log.warning("SUPERVISOR_TOKEN not set; cannot call HA API %s", path)
+        return False
+    req = urllib.request.Request(
+        f"http://supervisor/core/api/{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            log.info("HA API %s -> HTTP %s", path, resp.status)
+            return 200 <= resp.status < 300
+    except Exception as exc:  # noqa: BLE001
+        log.warning("HA API %s failed: %s", path, exc)
+        return False
+
+
+def notify_need_login() -> bool:
+    """Create one persistent notification. Best-effort; never raises."""
+    return _post(
+        "services/persistent_notification/create",
+        {
+            "title": "YouTube History: cần đăng nhập lại",
+            "message": (
+                "Phiên đăng nhập YouTube của add-on đã hết hạn. "
+                "Mở panel YouTube History trong Home Assistant, bấm "
+                "“Đăng nhập / Làm mới phiên” để đăng nhập lại."
+            ),
+            "notification_id": NOTIFICATION_ID,
+        },
+    )
+
+
+def alert_sensitive_clip(data: dict) -> bool:
+    """Fire HA event + persistent notification for a sensitive clip.
+
+    `data` keys: video_id, title, channel, url, keyword, seen_at.
+    Returns True if the event was delivered.
+    """
+    event_ok = _post(f"events/{SENSITIVE_EVENT}", data)
+    channel = data.get("channel") or ""
+    message = (
+        f"Clip vừa được mở khớp từ khoá “{data.get('keyword', '')}”:\n"
+        f"{data.get('title', '')}"
+        + (f" — kênh {channel}" if channel else "")
+        + f"\n{data.get('url', '')}"
+    )
+    _post(
+        "services/persistent_notification/create",
+        {
+            "title": "YouTube History: clip nhạy cảm vừa được mở",
+            "message": message,
+            "notification_id": f"youtube_history_sensitive_{data.get('video_id', '')}",
+        },
+    )
+    return event_ok

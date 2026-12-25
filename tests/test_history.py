@@ -1,0 +1,123 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "youtube_history"))
+
+from app.history import (
+    Clip,
+    detect_new_events,
+    has_snapshot_overlap,
+    looks_like_auth_failure,
+    parse_ytdlp_history,
+)
+
+SAMPLE = {
+    "_type": "playlist",
+    "entries": [
+        {"id": "aaa111", "title": "Clip A", "channel": "Kênh A", "duration": 123,
+         "url": "https://www.youtube.com/watch?v=aaa111"},
+        {"id": "bbb222", "title": "Clip B", "uploader": "Kênh B"},
+        {"id": "aaa111", "title": "Clip A trùng"},
+        {"title": "Thiếu id"},
+        "không phải dict",
+        {"id": "ccc333"},
+    ],
+}
+
+
+class ParseTest(unittest.TestCase):
+    def test_parse_playlist(self):
+        clips = parse_ytdlp_history(json.dumps(SAMPLE))
+        self.assertEqual([c.video_id for c in clips], ["aaa111", "bbb222", "ccc333"])
+        self.assertEqual(clips[0].channel, "Kênh A")
+        self.assertEqual(clips[0].duration, 123.0)
+        self.assertEqual(clips[1].channel, "Kênh B")
+        self.assertEqual(clips[1].url, "https://www.youtube.com/watch?v=bbb222")
+        self.assertEqual(clips[2].title, "(không có tiêu đề)")
+
+    def test_parse_dict_input(self):
+        self.assertEqual(len(parse_ytdlp_history(SAMPLE)), 3)
+
+    def test_parse_empty(self):
+        self.assertEqual(parse_ytdlp_history('{"entries": []}'), [])
+        self.assertEqual(parse_ytdlp_history('{"entries": null}'), [])
+
+    def test_parse_invalid(self):
+        with self.assertRaises(ValueError):
+            parse_ytdlp_history("not json")
+        with self.assertRaises(ValueError):
+            parse_ytdlp_history("[1,2,3]")
+
+
+class PrefixDiffTest(unittest.TestCase):
+    """History is newest-first; new events are the unknown prefix."""
+
+    def clips(self, *ids):
+        return [Clip(i, i.upper()) for i in ids]
+
+    def ids(self, events):
+        return [c.video_id for c in events]
+
+    def test_baseline_no_events(self):
+        self.assertEqual(detect_new_events(None, self.clips("a", "b")), [])
+        self.assertEqual(detect_new_events([], self.clips("a", "b")), [])
+
+    def test_new_clips_on_top(self):
+        events = detect_new_events(["b", "c"], self.clips("x", "y", "b", "c"))
+        self.assertEqual(self.ids(events), ["x", "y"])
+
+    def test_depth_widen_no_flood(self):
+        # Regression 2026-12-25: depth 100 -> 200 must not record the
+        # ~90 older clips that newly enter the window.
+        previous = [f"v{i}" for i in range(100)]
+        current = self.clips(*[f"v{i}" for i in range(200)])
+        self.assertEqual(detect_new_events(previous, current), [])
+
+    def test_depth_widen_with_one_new_on_top(self):
+        previous = [f"v{i}" for i in range(100)]
+        current = self.clips("new", *[f"v{i}" for i in range(200)])
+        self.assertEqual(self.ids(detect_new_events(previous, current)), ["new"])
+
+    def test_depth_narrow_normal(self):
+        events = detect_new_events(["a", "b", "c", "d"], self.clips("x", "a", "b"))
+        self.assertEqual(self.ids(events), ["x"])
+
+    def test_rewatch_on_top_not_counted(self):
+        # Rewatched "c" jumps to the top but is in the previous snapshot.
+        events = detect_new_events(["a", "b", "c"], self.clips("c", "a", "b"))
+        self.assertEqual(events, [])
+
+    def test_new_plus_rewatch_mix(self):
+        # New "x" on top, then rewatched "c": only "x" counts, and a
+        # genuinely new clip below the first known clip is not counted.
+        events = detect_new_events(["a", "b", "c"], self.clips("x", "c", "a", "y"))
+        self.assertEqual(self.ids(events), ["x"])
+
+    def test_no_overlap_baseline_reset(self):
+        events = detect_new_events(["old1", "old2"], self.clips("a", "b", "c"))
+        self.assertEqual(events, [])
+        self.assertFalse(has_snapshot_overlap(["old1"], self.clips("a")))
+        self.assertTrue(has_snapshot_overlap(["a", "old"], self.clips("x", "a")))
+        self.assertFalse(has_snapshot_overlap(None, self.clips("a")))
+
+    def test_no_change_no_events(self):
+        self.assertEqual(detect_new_events(["a", "b"], self.clips("a", "b")), [])
+
+
+class AuthFailureTest(unittest.TestCase):
+    def test_auth_patterns(self):
+        self.assertTrue(looks_like_auth_failure(
+            "ERROR: [youtube] Sign in to confirm you're not a bot", 1))
+        self.assertTrue(looks_like_auth_failure(
+            "WARNING: The provided YouTube account cookies are no longer valid", 1))
+        self.assertTrue(looks_like_auth_failure("LOGIN_REQUIRED", 1))
+
+    def test_non_auth(self):
+        self.assertFalse(looks_like_auth_failure("ERROR: Unable to download webpage", 1))
+        self.assertFalse(looks_like_auth_failure("Sign in to confirm", 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

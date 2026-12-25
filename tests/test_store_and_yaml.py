@@ -1,0 +1,144 @@
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+try:
+    from zoneinfo import ZoneInfo
+
+    SAIGON = ZoneInfo("Asia/Saigon")
+except Exception:
+    SAIGON = timezone(timedelta(hours=7))
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "youtube_history"))
+
+from app.history import Clip
+from app.store import Store
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StoreTest(unittest.TestCase):
+    def test_events_snapshot_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            store = Store(tmp / "stats.db", tmp / "snapshots")
+            now = datetime(2026, 12, 25, 21, 30, tzinfo=SAIGON)
+
+            self.assertIsNone(store.latest_snapshot_ids())
+            clips = [Clip("a", "Clip A", "Kênh A", "https://www.youtube.com/watch?v=a")]
+            store.save_snapshot(clips, now)
+            self.assertEqual(store.latest_snapshot_ids(), ["a"])
+
+            self.assertEqual(store.record_events(clips, now), 1)
+            rows = store.clips_for_date("2026-12-25")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["title"], "Clip A")
+            self.assertEqual(store.clips_for_date("2026-12-24"), [])
+
+            store.set_state("session_state", "OK")
+            self.assertEqual(store.get_state("session_state"), "OK")
+            self.assertEqual(store.get_state("missing", "fallback"), "fallback")
+
+            store.record_poll(now, "ok", entries=1, new_events=1)
+            last = store.last_poll()
+            self.assertEqual(last["status"], "ok")
+            self.assertEqual(last["new_events"], 1)
+
+
+class CleanupBatchTest(unittest.TestCase):
+    def make_store(self, tmp):
+        return Store(Path(tmp) / "stats.db", Path(tmp) / "snapshots")
+
+    def add(self, store, prefix, count, when):
+        clips = [Clip(f"{prefix}{i}", f"Clip {prefix}{i}") for i in range(count)]
+        store.record_events(clips, when)
+
+    def test_deletes_only_todays_largest_minute_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.make_store(tmp)
+            today = store.now().replace(hour=10, minute=10, second=0, microsecond=0)
+            self.add(store, "flood", 90, today)                       # abnormal batch
+            self.add(store, "real", 3, today.replace(hour=9, minute=49))
+            self.add(store, "small", 5, today.replace(hour=11, minute=0))
+            self.add(store, "yday", 30, today - timedelta(days=1))    # not today
+
+            batch = store.largest_batch_today()
+            self.assertEqual(batch["count"], 90)
+            self.assertEqual(batch["minute"], "10:10")
+
+            result = store.delete_largest_batch_today()
+            self.assertEqual(result, {"deleted": 90, "minute": "10:10"})
+            today_str = store.now().strftime("%Y-%m-%d")
+            remaining = store.clips_for_date(today_str)
+            self.assertEqual(len(remaining), 8)  # 3 real + 5 small kept
+            self.assertTrue(all(not r["video_id"].startswith("flood") for r in remaining))
+            yday_str = (store.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+            self.assertEqual(len(store.clips_for_date(yday_str)), 30)
+
+    def test_below_threshold_nothing_to_clean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.make_store(tmp)
+            today = store.now().replace(hour=10, minute=10, second=0, microsecond=0)
+            self.add(store, "a", 19, today)
+            self.assertIsNone(store.largest_batch_today())
+            self.assertEqual(store.delete_largest_batch_today(), {"deleted": 0})
+            self.assertEqual(store.today_count(), 19)
+
+    def test_exactly_threshold_is_cleaned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.make_store(tmp)
+            today = store.now().replace(hour=10, minute=10, second=0, microsecond=0)
+            self.add(store, "a", 20, today)
+            self.assertEqual(store.delete_largest_batch_today()["deleted"], 20)
+            self.assertEqual(store.today_count(), 0)
+
+    def test_empty_db(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self.make_store(tmp)
+            self.assertIsNone(store.largest_batch_today())
+            self.assertEqual(store.delete_largest_batch_today(), {"deleted": 0})
+
+
+class YamlTest(unittest.TestCase):
+    def test_config_yaml(self):
+        import yaml
+
+        cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
+        self.assertEqual(cfg["slug"], "youtube_history")
+        self.assertEqual(str(cfg["version"]), "0.2.1")
+        self.assertEqual(cfg["arch"], ["amd64"])
+        self.assertTrue(cfg["ingress"])
+        self.assertEqual(cfg["ingress_port"], 8099)
+        self.assertTrue(cfg["ingress_stream"])
+        self.assertTrue(cfg["homeassistant_api"])
+        self.assertIn("/data/profile", cfg["backup_exclude"])
+        self.assertIn("/data/cookies.txt", cfg["backup_exclude"])
+        self.assertIn("/data/snapshots", cfg["backup_exclude"])
+        self.assertNotIn("privileged", cfg)
+        self.assertNotIn("host_network", cfg)
+        self.assertNotIn("map", cfg)
+        self.assertEqual(cfg["options"]["poll_minutes"], 10)
+        self.assertEqual(cfg["options"]["history_depth"], 200)
+        self.assertIn("poll_minutes", cfg["schema"])
+        self.assertIn("history_depth", cfg["schema"])
+        self.assertTrue(cfg["options"]["sensitive_alert_enabled"])
+        self.assertIn("kinh dị", cfg["options"]["sensitive_keywords"])
+        self.assertIn("18+", cfg["options"]["sensitive_keywords"])
+        self.assertIn("ma sói", cfg["options"]["exclude_keywords"])
+        self.assertEqual(cfg["schema"]["sensitive_keywords"], ["str"])
+        self.assertEqual(cfg["schema"]["exclude_keywords"], ["str"])
+        self.assertEqual(cfg["schema"]["sensitive_alert_enabled"], "bool")
+
+    def test_repository_yaml(self):
+        import yaml
+
+        repo = yaml.safe_load((ROOT / "repository.yaml").read_text())
+        self.assertIn("name", repo)
+        self.assertIn("url", repo)
+        self.assertIn("maintainer", repo)
+
+
+if __name__ == "__main__":
+    unittest.main()

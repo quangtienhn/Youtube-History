@@ -1,0 +1,80 @@
+name: YouTube History
+version: "0.2.1"
+slug: youtube_history
+description: Thống kê các clip YouTube đã mở trong nhà theo ngày, từ lịch sử xem của một tài khoản YouTube riêng. Có cảnh báo clip nhạy cảm theo từ khoá tiếng Việt.
+url: https://github.com/quangtienhn/Youtube-History
+arch:
+  - amd64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_icon: mdi:youtube
+panel_title: YouTube History
+homeassistant_api: true
+watchdog: http://[HOST]:8099/health
+backup_exclude:
+  - /data/profile
+  - /data/cookies.txt
+  - /data/snapshots
+options:
+  poll_minutes: 10
+  history_depth: 200
+  sensitive_alert_enabled: true
+  sensitive_keywords:
+    - "18+"
+    - "người lớn"
+    - "khỏa thân"
+    - "nội y"
+    - "gợi cảm"
+    - "khiêu dâm"
+    - "tình dục"
+    - "hôn môi"
+    - "mang thai"
+    - "cờ bạc"
+    - "cá cược"
+    - "nổ hũ"
+    - "tài xỉu"
+    - "xóc đĩa"
+    - "ma túy"
+    - "cần sa"
+    - "thuốc lá"
+    - "rượu bia"
+    - "say rượu"
+    - "tự tử"
+    - "tự hại"
+    - "kinh dị"
+    - "máu me"
+    - "chém giết"
+    - "giết người"
+    - "bạo lực"
+    - "đánh nhau"
+    - "ma quỷ"
+    - "quỷ dữ"
+    - "chế tạo bom"
+    - "thuốc nổ"
+    - "súng thật"
+    - "dao kiếm thật"
+    - "bắt cóc"
+    - "lừa đảo"
+    - "hack tài khoản"
+    - "nạp thẻ lậu"
+    - "game bài"
+    - "chửi thề"
+    - "nói tục"
+  exclude_keywords:
+    - "súng nước"
+    - "kiếm gỗ"
+    - "đánh nhau giả"
+    - "ma sói"
+    - "kinh dị hài"
+schema:
+  poll_minutes: int(5,1440)
+  history_depth: int(10,500)
+  sensitive_alert_enabled: bool
+  sensitive_keywords:
+    - str
+  exclude_keywords:
+    - str
