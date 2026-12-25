@@ -51,8 +51,9 @@ class ParseTest(unittest.TestCase):
             parse_ytdlp_history("[1,2,3]")
 
 
-class PrefixDiffTest(unittest.TestCase):
-    """History is newest-first; new events are the unknown prefix."""
+class BoundaryDiffTest(unittest.TestCase):
+    """History is newest-first; new events are unknown clips before
+    the deepest known clip (the boundary)."""
 
     def clips(self, *ids):
         return [Clip(i, i.upper()) for i in ids]
@@ -90,10 +91,35 @@ class PrefixDiffTest(unittest.TestCase):
         self.assertEqual(events, [])
 
     def test_new_plus_rewatch_mix(self):
-        # New "x" on top, then rewatched "c": only "x" counts, and a
-        # genuinely new clip below the first known clip is not counted.
+        # New "x" on top, then rewatched "c": only "x" counts. "y" sits
+        # below the deepest known clip ("a"), so it is treated as an
+        # older clip entering the window, not a new event.
         events = detect_new_events(["a", "b", "c"], self.clips("x", "c", "a", "y"))
         self.assertEqual(self.ids(events), ["x"])
+
+    def test_new_buried_under_rewatched_known(self):
+        # Regression 2026-12-25: new "x" opened, then known "c"
+        # rewatched jumps above it. The old prefix rule stopped at "c"
+        # and missed "x" forever; the boundary ("b", deepest known)
+        # still counts it.
+        events = detect_new_events(["a", "b", "c"], self.clips("c", "x", "a", "b"))
+        self.assertEqual(self.ids(events), ["x"])
+
+    def test_interleaved_new_and_known(self):
+        # Autoplay interleaving: several new clips mixed with rewatched
+        # known ones, all above the deepest known clip.
+        events = detect_new_events(
+            ["a", "b", "c", "d"],
+            self.clips("d", "x", "b", "y", "a", "c", "old-tail"),
+        )
+        self.assertEqual(self.ids(events), ["x", "y"])
+
+    def test_single_known_rewatch_tradeoff(self):
+        # Accepted trade-off: previous snapshot had one clip, rewatched
+        # after a new one -> boundary is index 0, new clip missed
+        # rather than risk flooding old clips on depth widening.
+        events = detect_new_events(["a"], self.clips("a", "x"))
+        self.assertEqual(events, [])
 
     def test_no_overlap_baseline_reset(self):
         events = detect_new_events(["old1", "old2"], self.clips("a", "b", "c"))

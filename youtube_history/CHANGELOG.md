@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+- Sửa lỗi sót clip mới: thuật toán diff snapshot đổi từ "tiền tố"
+  sang "ranh giới" (clip đã biết sâu nhất trong lịch sử). Clip mới
+  bị clip xem lại đè lên trên không còn bị bỏ sót vĩnh viễn; tăng
+  `history_depth` vẫn không ghi tràn clip cũ. / Fix missed new
+  clips: snapshot diff changed from prefix to boundary (deepest
+  known clip). A new clip buried under a rewatched known clip is no
+  longer missed forever; widening `history_depth` still does not
+  flood old clips.
+
 ## 0.3.0
 
 - Song ngữ Việt/Anh (bilingual VI/EN): panel có nút chuyển VI | EN
