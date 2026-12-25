@@ -56,7 +56,7 @@ class SnapshotDebugStoreTest(unittest.TestCase):
             debug = {"taken_at": "2026-12-25T15:04:41+07:00", "entries": 200,
                      "new_events": 0, "boundary_position": 3,
                      "head": [{"position": 1, "video_id": "a", "title": "Clip A",
-                               "channel": "", "url": "u", "classification": "known"}]}
+                               "channel": "", "url": "u", "recorded_at": None}]}
             store.save_snapshot_debug(debug)
             self.assertEqual(store.get_snapshot_debug(), debug)
             # survives a fresh Store on the same DB (restart)
@@ -68,6 +68,13 @@ class SnapshotDebugStoreTest(unittest.TestCase):
                                  Clip("b", "Clip B")], now)
             self.assertEqual(store.channels_for(["a", "b", "zzz"]), {"a": "Kênh A"})
             self.assertEqual(store.channels_for([]), {})
+            later = now + timedelta(hours=2)
+            store.record_events([Clip("a", "Clip A", "Kênh A")], later)
+            times = store.recorded_times_for(["a", "b", "zzz"])
+            self.assertEqual(times["a"], later.isoformat())  # latest wins
+            self.assertEqual(times["b"], now.isoformat())
+            self.assertNotIn("zzz", times)
+            self.assertEqual(store.recorded_times_for([]), {})
 
     def test_api_and_panel_expose_snapshot_debug(self):
         server = (ROOT / "youtube_history" / "app" / "server.py").read_text()
@@ -77,6 +84,13 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertIn("last_snapshot_debug", html)
         self.assertIn("Lịch sử yt-dlp lần poll cuối (15 mục đầu)", html)
         self.assertIn("yt-dlp history at last poll (first 15 entries)", html)
+        self.assertIn("Giờ poll ghi nhận", html)
+        self.assertIn("Recorded at poll", html)
+        self.assertNotIn("Phân loại", html)
+        self.assertNotIn("pollHistory", html)
+        self.assertNotIn("myactivity", html.lower())
+        self.assertNotIn("poll_history", server)
+        self.assertNotIn("myactivity", server.lower())
 
 
 class CleanupBatchTest(unittest.TestCase):
@@ -139,7 +153,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.6.1")
+        self.assertEqual(str(cfg["version"]), "0.7.0")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)

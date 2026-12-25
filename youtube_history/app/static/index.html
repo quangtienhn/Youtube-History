@@ -37,10 +37,7 @@
   <button id="btnPoll"></button>
   <button id="btnLogin" class="secondary"></button>
   <button id="btnCleanup" class="secondary"></button>
-  <button id="btnMyActivity" class="secondary"></button>
-  <button id="btnAutoLogin" class="secondary"></button>
   <span id="msg" class="muted"></span>
-  <div id="myActivityResult" class="muted" style="white-space:pre-wrap; margin-top:8px"></div>
 </div>
 
 <div class="card" id="snapshotCard">
@@ -48,17 +45,8 @@
   <p class="muted" data-i18n="snapshotNote"></p>
   <div id="snapshotSummary" class="muted"></div>
   <table>
-    <thead><tr><th>#</th><th data-i18n="colClip"></th><th data-i18n="colChannel"></th><th data-i18n="colClass"></th></tr></thead>
+    <thead><tr><th>#</th><th data-i18n="colClip"></th><th data-i18n="colChannel"></th><th data-i18n="colRecordedAt"></th></tr></thead>
     <tbody id="snapshotRows"></tbody>
-  </table>
-</div>
-
-<div class="card" id="pollHistoryCard">
-  <h2 data-i18n="pollHistoryHeading"></h2>
-  <p class="muted" data-i18n="pollHistoryNote"></p>
-  <table>
-    <thead><tr><th data-i18n="colPollTime"></th><th data-i18n="colPollStatus"></th><th data-i18n="colPollEntries"></th><th data-i18n="colPollNew"></th><th data-i18n="colPollDetail"></th></tr></thead>
-    <tbody id="pollHistoryRows"></tbody>
   </table>
 </div>
 
@@ -68,7 +56,6 @@
   <iframe id="vncFrame"></iframe>
   <p>
     <button id="btnFinish"></button>
-    <button id="btnMyActivityLive" class="secondary"></button>
     <button id="btnCancel" class="secondary"></button>
   </p>
 </div>
@@ -100,7 +87,7 @@ const STRINGS = {
     btnLogin: 'Đăng nhập / Làm mới phiên',
     btnCleanup: 'Dọn đợt ghi nhận bất thường',
     loginHeading: 'Đăng nhập YouTube (tài khoản riêng của gia đình)',
-    loginNote: 'Đăng nhập trong khung dưới đây, xong bấm “Xong”. Add-on không lưu mật khẩu, chỉ giữ phiên đăng nhập trong profile Chromium của add-on. Muốn trích xuất My Activity: đăng nhập, mở myactivity.google.com/product/youtube thấy danh sách, bấm “Trích xuất My Activity trong phiên này”, xong bấm “Xong”.',
+    loginNote: 'Đăng nhập trong khung dưới đây, xong bấm “Xong”. Add-on không lưu mật khẩu, chỉ giữ phiên đăng nhập trong profile Chromium của add-on.',
     loginFrameTitle: 'Trình duyệt đăng nhập',
     btnFinish: 'Xong — lưu phiên & poll thử',
     btnCancel: 'Huỷ',
@@ -138,38 +125,12 @@ const STRINGS = {
     openingBrowser: 'Đang mở trình duyệt đăng nhập…',
     savingSession: 'Đang lưu phiên và poll thử…',
     sessionSaved: 'Đã lưu phiên ({count} cookie). ',
-    btnMyActivity: 'Thử trích xuất My Activity (thử nghiệm)',
-    btnAutoLogin: 'Đăng nhập tự động & trích xuất My Activity',
-    btnMyActivityLive: 'Trích xuất My Activity trong phiên này',
-    myActivityRunning: 'Đang trích xuất My Activity… (tối đa ~90 giây, đừng bấm lại)',
-    myActivityOk: 'Trích xuất OK: {count} lượt xem từ hôm qua tới nay, mất {seconds} giây, bấm Tải thêm {steps} lần. Mới nhất {newest}, cũ nhất {oldest}. Chưa ghi vào thống kê.',
-    myActivityNotSignedIn: 'Trích xuất đã chạy headed, mở YouTube history trước rồi mới vào My Activity, nhưng vẫn ở trang chào “Welcome to My Activity” nên chưa đọc được lượt xem nào. Phiên mở tự động bị Google coi là chưa đăng nhập. Hãy bấm “Đăng nhập / Làm mới phiên”, đăng nhập, mở myactivity.google.com/product/youtube thấy danh sách, rồi bấm “Trích xuất My Activity trong phiên này”. Mất {seconds} giây.',
-    myActivitySessionDead: 'Phiên trong profile Chromium đã chết: mở YouTube history trước mà vẫn rơi vào trang đăng nhập, nên không mở My Activity. Hãy bấm “Đăng nhập / Làm mới phiên”, đăng nhập, bấm “Xong — lưu phiên & poll thử”, poll OK rồi chạy lại trích xuất. Mất {seconds} giây.',
-    myActivityChallenge: 'Google đưa tới trang đăng nhập/xác minh — đã dừng ngay, không tương tác. Mất {seconds} giây.',
-    myActivityCooldown: 'Chưa chạy lại được: {detail}',
-    myActivityBusy: 'Trình duyệt đang bận (đăng nhập hoặc làm mới cookie), thử lại sau.',
-    myActivityError: 'Trích xuất lỗi sau {seconds} giây: {detail}',
-    myActivityDebug: 'Chẩn đoán: YouTube-trước {warmupUrl} “{warmupTitle}” · trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem, {listitems} thẻ hoạt động, bấm Tải thêm {clicks} lần · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · trang chào: {welcome} · tiêm cookie {injectStatus} {injected} ok/{injectFailed} lỗi/{injectSkipped} bỏ/{injectExpired} hết hạn · cookie google {ckGoogle}/youtube {ckYoutube}/khác {ckOther} · cookie chính có [{keyPresent}] thiếu [{keyMissing}] · tên cookie google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-trước đăng nhập: {warmupSignin}, {warmupWatch} link video, chữ đầu “{warmupSnippet}” · link trang chào [{pageLinks}] · UA {ua} · webdriver: {webdriver} · chữ đầu trang “{snippet}” · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
-    yes: 'có',
-    no: 'không',
     snapshotHeading: 'Lịch sử yt-dlp lần poll cuối (15 mục đầu)',
-    snapshotNote: 'Đây là đúng thứ yt-dlp trả về ở lần poll cuối, mới nhất trước. Ghi nhận theo thứ tự: các clip trên đầu đã đổi vị trí so với snapshot trước là clip đã xem từ lượt poll trước (kể cả xem lại), được ghi theo đúng thứ tự xem; phần dưới giữ nguyên thứ tự cũ. Clip không có trong danh sách này là yt-dlp không trả về.',
+    snapshotNote: 'Đây là đúng thứ yt-dlp trả về ở lần poll cuối, mới nhất trước. Ghi nhận theo thứ tự: các clip trên đầu đã đổi vị trí so với snapshot trước là clip đã xem từ lượt poll trước (kể cả xem lại), được ghi theo đúng thứ tự xem; phần dưới giữ nguyên thứ tự cũ. Cột “Giờ poll ghi nhận” là giờ poll gần nhất đã ghi clip đó thành sự kiện (— nếu chưa từng được ghi, ví dụ clip mốc đầu tiên). Clip không có trong danh sách này là yt-dlp không trả về.',
     snapshotSummary: 'Poll lúc {time} · {entries} mục · {newCount} clip đã xem từ lượt trước',
     snapshotEmpty: 'Chưa có dữ liệu — bấm Poll ngay một lần.',
-    colClass: 'Phân loại',
-    classWatched: 'đã xem từ lượt poll trước — đã ghi',
-    classUnchanged: 'không đổi thứ tự',
-    classBaseline: 'mốc đầu tiên',
-    classNoOverlap: 'không trùng — đặt lại mốc',
+    colRecordedAt: 'Giờ poll ghi nhận',
     pollSuspicious: 'Poll bị từ chối để bảo vệ snapshot: {detail}. Lượt poll tốt tiếp theo sẽ bù.',
-    pollHistoryHeading: 'Lịch sử poll (10 lượt gần nhất)',
-    pollHistoryNote: 'Số mục yt-dlp trả về mỗi lượt poll. Lượt nào trả 0 mục hoặc ít hơn một nửa snapshot trước (khi snapshot trước từ 20 mục) sẽ bị từ chối (suspicious_entries): không ghi clip, không đè snapshot, để clip không bị nuốt mất.',
-    pollHistoryEmpty: 'Chưa có lượt poll nào.',
-    colPollTime: 'Giờ poll',
-    colPollStatus: 'Trạng thái',
-    colPollEntries: 'Số mục',
-    colPollNew: 'Clip đã xem',
-    colPollDetail: 'Chi tiết',
   },
   en: {
     locale: 'en-GB',
@@ -185,7 +146,7 @@ const STRINGS = {
     btnLogin: 'Log in / Refresh session',
     btnCleanup: 'Clean up abnormal batch',
     loginHeading: 'Log in to YouTube (dedicated family account)',
-    loginNote: 'Log in in the frame below, then click “Done”. The add-on never stores your password; it only keeps the login session in its Chromium profile. To extract My Activity: sign in, open myactivity.google.com/product/youtube until the list shows, click “Extract My Activity in this session”, then click “Done”.',
+    loginNote: 'Log in in the frame below, then click “Done”. The add-on never stores your password; it only keeps the login session in its Chromium profile.',
     loginFrameTitle: 'Login browser',
     btnFinish: 'Done — save session & test poll',
     btnCancel: 'Cancel',
@@ -223,38 +184,12 @@ const STRINGS = {
     openingBrowser: 'Opening the login browser…',
     savingSession: 'Saving session and running a test poll…',
     sessionSaved: 'Session saved ({count} cookies). ',
-    btnMyActivity: 'Try My Activity extraction (experimental)',
-    btnAutoLogin: 'Auto-login & extract My Activity',
-    btnMyActivityLive: 'Extract My Activity in this session',
-    myActivityRunning: 'Extracting My Activity… (up to ~90 seconds, do not click again)',
-    myActivityOk: 'Extraction OK: {count} watches since yesterday, took {seconds}s, {steps} load-more click(s). Newest {newest}, oldest {oldest}. Nothing written to statistics yet.',
-    myActivityNotSignedIn: 'Extraction ran headed, opened YouTube history first and then My Activity, but still landed on the “Welcome to My Activity” shell, so no watches could be read. Automated launches are treated as signed out. Click “Log in / Refresh session”, sign in, open myactivity.google.com/product/youtube until the list shows, then click “Extract My Activity in this session”. Took {seconds}s.',
-    myActivitySessionDead: 'The Chromium profile session is dead: the YouTube-first landing was a login page, so My Activity was not opened. Click “Log in / Refresh session”, log in, click “Done — save session & test poll”, confirm polling works, then run extraction again. Took {seconds}s.',
-    myActivityChallenge: 'Google showed a login/verification page — aborted immediately, no interaction. Took {seconds}s.',
-    myActivityCooldown: 'Cannot run yet: {detail}',
-    myActivityBusy: 'Browser is busy (login or cookie refresh), try again later.',
-    myActivityError: 'Extraction failed after {seconds}s: {detail}',
-    myActivityDebug: 'Debug: YouTube-first {warmupUrl} “{warmupTitle}” · page {url} · title “{title}” · {anchors} links, {watch} watch links, {listitems} activity cards, {clicks} load-more click(s) · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · welcome shell: {welcome} · cookie injection {injectStatus} {injected} ok/{injectFailed} failed/{injectSkipped} skipped/{injectExpired} expired · cookies google {ckGoogle}/youtube {ckYoutube}/other {ckOther} · key cookies present [{keyPresent}] missing [{keyMissing}] · cookie names google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-first sign-in: {warmupSignin}, {warmupWatch} video links, text start “{warmupSnippet}” · welcome-page links [{pageLinks}] · UA {ua} · webdriver: {webdriver} · page text start “{snippet}” · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
-    yes: 'yes',
-    no: 'no',
     snapshotHeading: 'yt-dlp history at last poll (first 15 entries)',
-    snapshotNote: 'This is exactly what yt-dlp returned on the last poll, newest first. Order-based recording: clips at the top that moved versus the previous snapshot were watched since the last poll (rewatches included) and are recorded in watch order; the suffix below keeps its previous order. A clip missing here was not returned by yt-dlp.',
+    snapshotNote: 'This is exactly what yt-dlp returned on the last poll, newest first. Order-based recording: clips at the top that moved versus the previous snapshot were watched since the last poll (rewatches included) and are recorded in watch order; the suffix below keeps its previous order. “Recorded at poll” is the latest poll that recorded that clip as an event (— if never recorded, e.g. baseline clips). A clip missing here was not returned by yt-dlp.',
     snapshotSummary: 'Polled at {time} · {entries} entries · {newCount} clip(s) watched since last poll',
     snapshotEmpty: 'No data yet — click Poll now once.',
-    colClass: 'Classification',
-    classWatched: 'watched since last poll — recorded',
-    classUnchanged: 'unchanged order',
-    classBaseline: 'baseline',
-    classNoOverlap: 'no overlap — baseline reset',
+    colRecordedAt: 'Recorded at poll',
     pollSuspicious: 'Poll rejected to protect the snapshot: {detail}. The next healthy poll will catch up.',
-    pollHistoryHeading: 'Poll history (last 10 polls)',
-    pollHistoryNote: 'Entries yt-dlp returned per poll. A poll returning 0 entries, or fewer than half the previous snapshot (when that snapshot had at least 20 entries), is rejected (suspicious_entries): nothing recorded, snapshot not overwritten, so clips are not swallowed.',
-    pollHistoryEmpty: 'No polls yet.',
-    colPollTime: 'Poll time',
-    colPollStatus: 'Status',
-    colPollEntries: 'Entries',
-    colPollNew: 'Watched',
-    colPollDetail: 'Detail',
   },
 };
 
@@ -264,7 +199,6 @@ let today = null;
 let lastStatus = null;
 let lastClips = null;
 let msgRender = null;  // function producing the current message in current language
-let lastMyActivity = null;
 
 function t(key, params) {
   let s = STRINGS[lang][key] || key;
@@ -308,9 +242,6 @@ function applyLanguage() {
   $('btnPoll').textContent = t('btnPoll');
   $('btnLogin').textContent = t('btnLogin');
   $('btnCleanup').textContent = t('btnCleanup');
-  $('btnMyActivity').textContent = t('btnMyActivity');
-  $('btnAutoLogin').textContent = t('btnAutoLogin');
-  $('btnMyActivityLive').textContent = t('btnMyActivityLive');
   $('btnFinish').textContent = t('btnFinish');
   $('btnCancel').textContent = t('btnCancel');
   $('btnLoad').textContent = t('btnLoad');
@@ -321,10 +252,8 @@ function applyLanguage() {
     ? (lastStatus.current_interval_minutes ?? lastStatus.poll_minutes) : 10;
   $('noteText').textContent = t('note', {minutes});
   if (msgRender) $('msg').textContent = msgRender();
-  renderMyActivity();
   renderStatus();
   renderSnapshot();
-  renderPollHistory();
   renderClips();
 }
 
@@ -369,9 +298,6 @@ function renderSnapshot() {
     entries: d.entries, newCount: d.new_events,
     boundary: d.boundary_position ?? '—',
   });
-  const classKey = {watched_since_last_poll: 'classWatched',
-    unchanged: 'classUnchanged', baseline: 'classBaseline',
-    no_overlap: 'classNoOverlap'};
   for (const c of d.head) {
     const tr = document.createElement('tr');
     tr.innerHTML = '<td></td><td><a target="_blank" rel="noopener"></a>' +
@@ -381,31 +307,10 @@ function renderSnapshot() {
     a.href = c.url; a.textContent = c.title;
     tr.querySelector('div').textContent = c.video_id;
     tr.children[2].textContent = c.channel || '';
-    tr.children[3].textContent = t(classKey[c.classification] || 'classUnchanged');
-    tbody.appendChild(tr);
-  }
-}
-
-function renderPollHistory() {
-  const tbody = $('pollHistoryRows');
-  tbody.innerHTML = '';
-  const rows = (lastStatus && lastStatus.poll_history) || [];
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted"></td></tr>';
-    tbody.querySelector('td').textContent = t('pollHistoryEmpty');
-    return;
-  }
-  for (const p of rows) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = '<td></td><td></td><td></td><td></td><td class="muted"></td>';
-    tr.children[0].textContent = new Date(p.started_at)
-      .toLocaleString(t('locale'), {day:'2-digit', month:'2-digit',
-        hour:'2-digit', minute:'2-digit', second:'2-digit'});
-    tr.children[1].textContent = p.status;
-    if (p.status === 'suspicious_entries') tr.children[1].className = 'bad';
-    tr.children[2].textContent = p.entries_count;
-    tr.children[3].textContent = p.new_events;
-    tr.children[4].textContent = p.detail || '';
+    tr.children[3].textContent = c.recorded_at
+      ? new Date(c.recorded_at).toLocaleString(t('locale'),
+          {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})
+      : '—';
     tbody.appendChild(tr);
   }
 }
@@ -417,7 +322,6 @@ async function refreshStatus() {
   today = s.today;
   renderStatus();
   renderSnapshot();
-  renderPollHistory();
   if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
   if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
 }
@@ -474,96 +378,6 @@ $('btnPoll').onclick = async () => {
   $('btnPoll').disabled = false;
   refreshStatus(); loadClips();
 };
-
-function renderMyActivity() {
-  const el = $('myActivityResult');
-  const res = lastMyActivity;
-  if (!res) { el.textContent = ''; return; }
-  const fmt = iso => iso ? new Date(iso).toLocaleString(t('locale'),
-    {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
-  let s;
-  if (res.status === 'ok') {
-    s = t('myActivityOk', {count: res.rows_count, seconds: res.duration_seconds,
-      steps: res.load_more_clicks ?? res.scroll_steps ?? 0,
-      newest: fmt(res.newest), oldest: fmt(res.oldest)});
-    for (const row of res.sample || [])
-      s += '\n· ' + fmt(row.watched_at) + ' — ' + row.title +
-           (row.channel ? ' (' + row.channel + ')' : '');
-  } else if (res.status === 'not_signed_in') {
-    s = t('myActivityNotSignedIn', {seconds: res.duration_seconds});
-  } else if (res.status === 'session_dead') {
-    s = t('myActivitySessionDead', {seconds: res.duration_seconds});
-  } else if (res.status === 'challenge_detected') {
-    s = t('myActivityChallenge', {seconds: res.duration_seconds});
-  } else if (res.status === 'cooldown') {
-    s = t('myActivityCooldown', {detail: res.detail || ''});
-  } else if (res.status === 'busy') {
-    s = res.detail || t('myActivityBusy');
-  } else {
-    s = t('myActivityError', {seconds: res.duration_seconds ?? '?',
-      detail: res.detail || res.status});
-  }
-  if (res.poll) s += '\nPoll: ' + (res.poll.status || '?') + (res.poll.new_events != null ? ' · ' + res.poll.new_events : '');
-  const d = res.debug;
-  if (d) {
-    const dr = d.dropped || {};
-    const ck = d.cookie_counts || {};
-    const keyCk = d.key_cookies || {};
-    const ckNames = d.cookie_names || {};
-    const inj = d.cookie_injection || {};
-    s += '\n' + t('myActivityDebug', {
-      keyPresent: Object.keys(keyCk).filter(k => keyCk[k]).join(' ') || '—',
-      keyMissing: Object.keys(keyCk).filter(k => !keyCk[k]).join(' ') || '—',
-      ckNamesGoogle: (ckNames['google.com'] || []).join(' ') || '—',
-      ckNamesYoutube: (ckNames['youtube.com'] || []).join(' ') || '—',
-      injectStatus: inj.status || '—', injected: inj.injected ?? '?',
-      injectFailed: inj.failed ?? '?', injectSkipped: inj.skipped ?? '?',
-      injectExpired: inj.expired ?? '?',
-      warmupSignin: d.warmup_signin || 'unknown',
-      warmupWatch: d.warmup_watch_links ?? '?',
-      warmupSnippet: d.warmup_snippet || '—',
-      pageLinks: (d.page_links || [])
-        .map(l => (l.text ? l.text + ' → ' : '') + l.href).join(' | ') || '—',
-      warmupUrl: d.warmup_url || '—', warmupTitle: d.warmup_title || '—',
-      ckGoogle: ck['google.com'] ?? '?', ckYoutube: ck['youtube.com'] ?? '?',
-      ckOther: ck.other ?? '?', ua: d.user_agent || '—',
-      webdriver: t(d.webdriver ? 'yes' : 'no'),
-      snippet: d.text_snippet || '—',
-      url: d.url || '—', title: d.page_title || '—',
-      anchors: d.total_anchors ?? '?', watch: d.watch_links ?? '?',
-      listitems: d.listitem_count ?? '?', clicks: d.load_more_clicks ?? 0,
-      welcome: t(d.welcome_shell ? 'yes' : 'no'),
-      headingCount: d.heading_count ?? '?',
-      headings: (d.headings || []).join(' | ') || '—',
-      bodyChars: d.body_text_length ?? '?',
-      consent: t(d.consent_present ? 'yes' : 'no'),
-      dNotWatch: dr.not_watch_link ?? 0, dNoDate: dr.no_date_header ?? 0,
-      dBadDate: dr.unparseable_date ?? 0, dNoTime: dr.no_time ?? 0,
-      dOld: dr.older_than_cutoff ?? 0, dDup: dr.duplicate ?? 0,
-    });
-  }
-  el.textContent = s;
-}
-
-async function runMyActivity(endpoint, btn) {
-  btn.disabled = true;
-  lastMyActivity = null; renderMyActivity();
-  msgKey('myActivityRunning');
-  try {
-    const r = await fetch(endpoint, {method: 'POST'});
-    lastMyActivity = await r.json();
-    setMsg(null);
-    renderMyActivity();
-  } catch (e) { msgKey('error', {detail: e}); }
-  btn.disabled = false;
-  refreshStatus();
-}
-$('btnMyActivity').onclick = () =>
-  runMyActivity('api/myactivity/extract', $('btnMyActivity'));
-$('btnMyActivityLive').onclick = () =>
-  runMyActivity('api/myactivity/extract-live', $('btnMyActivityLive'));
-$('btnAutoLogin').onclick = () =>
-  runMyActivity('api/myactivity/auto-login', $('btnAutoLogin'));
 
 $('btnCleanup').onclick = async () => {
   $('btnCleanup').disabled = true;

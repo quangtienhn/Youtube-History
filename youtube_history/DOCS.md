@@ -27,6 +27,7 @@ hiện trong danh sách theo ngày.
 |---|---|---|
 | `poll_minutes` | 10 | Chu kỳ poll lịch sử (phút, 5–1440) |
 | `poll_schedule` | (trống) | Lịch poll theo khung giờ, mỗi dòng `"HH:MM-HH:MM=số_phút"` |
+| `poll_schedule_enabled` | true | Bật/tắt lịch khung giờ (tắt = poll cố định theo `poll_minutes`, khung vẫn giữ) |
 | `history_depth` | 200 | Số mục lịch sử gần nhất mỗi lần poll (10–500) |
 | `sensitive_alert_enabled` | true | Bật/tắt cảnh báo từ khoá nhạy cảm |
 | `sensitive_keywords` | 40 từ khoá mẫu | Danh sách từ khoá cảnh báo, sửa/thêm trong tab Configuration của add-on |
@@ -157,7 +158,7 @@ clip xem rồi bị đẩy khỏi cửa sổ depth trước lượt poll vẫn s
 xem lại liên tiếp cùng một clip đếm một lần; chuỗi xem lại khôi
 phục đúng thứ tự cũ không phân biệt được với không xem.
 
-### Chống nhiễm snapshot + lịch sử poll (0.6.0)
+### Chống nhiễm snapshot (0.6.0)
 
 Lượt poll mà yt-dlp trả 0 mục, hoặc ít hơn một nửa snapshot trước
 (khi snapshot trước từ 20 mục), bị từ chối với trạng thái
@@ -165,10 +166,6 @@ Lượt poll mà yt-dlp trả 0 mục, hoặc ít hơn một nửa snapshot trư
 cùng, không đổi trạng thái phiên. Lượt poll tốt tiếp theo so với
 snapshot tốt đó nên clip xem trong lúc feed hỏng vẫn được bù.
 Snapshot rỗng trên đĩa được coi là chưa có mốc kèm cảnh báo log.
-Mục **Lịch sử poll (10 lượt gần nhất)** trong panel hiện giờ,
-trạng thái, số mục, clip mới và chi tiết từng lượt
-(`/api/status` có `poll_history`), để lượt feed co hẹp/nhiễm
-nhìn thấy được thay vì nuốt clip lặng lẽ.
 
 Bối cảnh trung thực: clip mới đã kiểm chứng ghi đúng trên máy
 thật 2026-12-25 15:19 (2 clip mới, 49 mục với `history_depth`
@@ -180,66 +177,17 @@ lượt poll có thể sót clip bị đẩy khỏi cửa sổ, nhất là khung
 poll 150 phút — muốn chắc hơn thì tăng `history_depth` hoặc
 rút ngắn khung poll giờ trẻ xem.
 
-### Chẩn đoán snapshot poll (0.5.8)
+### Bảng lịch sử lần poll cuối
 
 Mục **Lịch sử yt-dlp lần poll cuối (15 mục đầu)** trong panel hiện
-đúng thứ yt-dlp trả về ở lần poll cuối (mới nhất trước), tổng số
-mục, số clip đã xem và phân loại từng clip (từ 0.6.0):
-**đã xem từ lượt poll trước — đã ghi**, **không đổi thứ tự**,
-**mốc đầu tiên**, **không trùng — đặt lại mốc**.
-Clip không xuất hiện trong danh sách nghĩa là yt-dlp không trả về
-clip đó. Dữ liệu lưu trong SQLite, qua restart vẫn còn;
-`/api/status` có thêm `last_snapshot_debug`. Chỉ chẩn đoán, không
-đổi logic ghi nhận.
-
-### Thử nghiệm My Activity (0.5.7)
-
-Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
-cụ chẩn đoán, chưa phải tính năng chính thức. Nó chạy headed trên
-màn hình ảo Xvfb riêng (không VNC; RAM dùng thêm một chút trong
-vài giây chạy). Chẩn đoán 2026-12-25 cho thấy phiên trong profile
-Chromium chết giữa các lần mở tự động (trang YouTube-trước báo
-`signed_out`) trong khi `/data/cookies.txt` vẫn poll tốt bằng
-yt-dlp, nên trích xuất nay tiêm cookie đã xuất vào Chromium qua
-CDP trước điều hướng đầu tiên, rồi mở YouTube history trước, chờ
-vài giây cho phiên ổn định, rồi mới vào
-`myactivity.google.com/product/youtube?pli=1` trong cùng phiên.
-Sau trích xuất không xuất cookie đè lên `cookies.txt` ở bản này.
-Mọi chế độ trình duyệt đóng êm bằng CDP `Browser.close` để
-profile/cookie ghi xuống đĩa, chỉ terminate khi đóng êm thất
-bại. Nếu trang YouTube-trước rơi vào
-trang đăng nhập, kết quả báo `session_dead` và không mở My
-Activity.
-Không chạy trùng lúc đăng nhập hay làm mới cookie. Nó đọc các
-lượt xem từ đầu ngày hôm qua tới nay kèm giờ xem
-chính xác tới phút, và hiện số dòng + vài dòng mẫu trong panel.
-**Không ghi gì vào thống kê, không có lịch tự động.** Giới hạn bảo
-vệ phiên đăng nhập: chỉ chạy thủ công, một lần thử không retry,
-chờ 10 phút mới chạy lại được, tối đa 90 giây, bấm nút **Tải
-thêm** tối đa 3 lần (cuộn trang không tải thêm dòng), 500 dòng;
-gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
-và báo `challenge_detected`, không tương tác. Kiểm chứng 2026-12-25 14:57:
-tiêm cookie 48 ok/0 lỗi, 26 cookie google, trang YouTube-trước
-vẫn `signed_out`, My Activity vẫn trang chào, poll yt-dlp bằng
-cùng `cookies.txt` vẫn OK; đăng nhập tay thì danh sách hiện
-trong phiên sống. Phiên mở tự động không hồi sinh được từ
-profile/cookie đã xuất. Cách dùng đúng: **Đăng nhập / Làm mới
-phiên** → đăng nhập → mở
-`myactivity.google.com/product/youtube` thấy danh sách → bấm
-**Trích xuất My Activity trong phiên này** (điều hướng tab
-hiện tại, trích xuất, quay lại YouTube history, không đóng
-trình duyệt đăng nhập) → **Xong**. Nút tự động cũ chỉ là chẩn
-đoán; kết quả trang chào báo `not_signed_in` kèm hướng dẫn
-này. Kết quả kèm dòng chẩn đoán sâu (trang
-YouTube-trước, trang cuối, số link/link xem, tiêu đề ngày, số
-cookie theo domain — chỉ tên/đếm, không giá trị — cookie
-phiên chính có/thiếu, trạng thái tiêm cookie + số tiêm/lỗi/bỏ/hết
-hạn, trạng thái đăng nhập trang YouTube-trước,
-link trang chào, User-Agent,
-webdriver, chữ đầu trang khi không có danh sách, số dòng bị bỏ
-theo từng lý do). Hãy chụp toàn
-bộ kết quả gồm dòng chẩn đoán đó để quyết định có làm tính năng bổ sung giờ chính xác hay
-không.
+đúng thứ tự yt-dlp trả về ở lần poll cuối (mới nhất trước), tổng
+số mục, số clip đã xem từ lượt trước, và cột **Giờ poll ghi
+nhận**: giờ poll gần nhất đã ghi clip đó thành sự kiện (clip xem
+từ lượt trước hiện giờ poll này; clip xem lại đã ghi từ trước
+hiện giờ poll đó; — nếu chưa từng được ghi, ví dụ clip mốc đầu
+tiên). Clip không xuất hiện trong danh sách nghĩa là yt-dlp
+không trả về clip đó. Dữ liệu lưu trong SQLite, qua restart vẫn
+còn; `/api/status` có `last_snapshot_debug`.
 
 ### Giới hạn
 
@@ -280,6 +228,7 @@ afterwards appear in the per-day list.
 |---|---|---|
 | `poll_minutes` | 10 | History poll interval (minutes, 5-1440) |
 | `poll_schedule` | (empty) | Poll schedule by time of day, one `"HH:MM-HH:MM=minutes"` line per frame |
+| `poll_schedule_enabled` | true | Poll schedule on/off (off = fixed `poll_minutes`, frames stay saved) |
 | `history_depth` | 200 | Most recent history entries per poll (10-500) |
 | `sensitive_alert_enabled` | true | Enable/disable sensitive-keyword alerts |
 | `sensitive_keywords` | 40 preset keywords | Alert keyword list, edit/extend in the add-on Configuration tab |
@@ -427,7 +376,7 @@ window before a poll are still missed; identical adjacent
 rewatches count once; an order-restoring rewatch sequence is
 indistinguishable from no watch.
 
-### Snapshot-poisoning guard + poll history (0.6.0)
+### Snapshot-poisoning guard (0.6.0)
 
 A poll where yt-dlp returns 0 entries, or fewer than half the
 previous snapshot (when that snapshot had at least 20 entries),
@@ -436,10 +385,6 @@ good snapshot is not overwritten, session state unchanged. The
 next healthy poll diffs against that good snapshot, so clips
 watched while the feed was broken are caught up. An empty
 snapshot on disk is treated as no baseline with a log warning.
-The panel section **Poll history (last 10 polls)** shows time,
-status, entries, new clips and detail per poll (`/api/status`
-gains `poll_history`), so a shrinking/poisoned feed is visible
-instead of silently swallowing clips.
 
 Honest context: new-clip recording is verified on the real
 install 2026-12-25 15:19 (2 new clips, 49 entries at
@@ -453,63 +398,17 @@ window, especially in a 150-minute poll frame — raise
 `history_depth` or shorten the frame during children's
 viewing hours for more margin.
 
-### Poll snapshot diagnostics (0.5.8)
+### Last-poll history table
 
 The panel section **yt-dlp history at last poll (first 15
-entries)** shows exactly what yt-dlp returned on the last poll
-(newest first), total entries, watched count and per-clip
-classification (since 0.6.0): **watched since last poll —
-recorded**, **unchanged order**, **baseline**, **no overlap —
-baseline reset**. A clip absent from the list was not
-returned by yt-dlp. Stored in SQLite across restarts;
-`/api/status` gains `last_snapshot_debug`. Diagnostics only, no
-recording-logic change.
-
-### My Activity experiment (0.5.7)
-
-The panel button **Try My Activity extraction (experimental)** is a
-diagnostic tool, not an official feature yet. It runs headed on a
-private Xvfb display (no VNC; slightly higher RAM during the
-seconds-long run). Diagnostics on 2026-12-25 showed the Chromium
-profile session dies between automated launches (the
-YouTube-first page reports `signed_out`) while
-`/data/cookies.txt` still polls fine via yt-dlp, so extraction
-now injects the exported cookies into Chromium via CDP before
-the first navigation, then opens YouTube history first, waits a
-few seconds for the session to settle, and navigates to
-`myactivity.google.com/product/youtube?pli=1` in the same
-session. Cookies are not re-exported over `cookies.txt` after
-extraction in this version. Every browser mode shuts down
-gracefully via CDP `Browser.close` to flush profile/cookies to
-disk, terminating only if graceful close fails. If the YouTube-first landing is a
-login page, the result reports `session_dead` and My Activity is
-not opened. It never overlaps login or cookie refresh. It reads watches
-since the start of yesterday with exact watch times to the
-minute, and shows the row count plus a few sample rows in the
-panel. **Nothing is written to statistics and there is no
-schedule.** Session-protection limits: manual only, one attempt
-with no retries, 10-minute cooldown, at most 90 seconds, at most
-3 **Load more** clicks (window scroll does not append rows), 500
-rows; a Google login/verification/captcha page aborts
-immediately as `challenge_detected` with no interaction. Verified 2026-12-25 14:57: cookie
-injection 48 ok/0 errors, 26 google cookies, YouTube-first
-still `signed_out`, My Activity still the welcome shell,
-yt-dlp polling with the same `cookies.txt` fine; manual
-sign-in shows the list in the live session. Automated
-launches cannot resurrect the session from the profile or
-exported cookies. Correct flow: **Log in / Refresh session**
-→ sign in → open `myactivity.google.com/product/youtube`
-until the list shows → click **Extract My Activity in this
-session** (navigates the current tab, extracts, returns to
-YouTube history, does not stop the login browser) → **Done**.
-The automated button is diagnostic only; a welcome-shell
-result reports `not_signed_in` with this guidance. The result
-includes a deep debug line (YouTube-first landing, final page,
-link/watch-link counts, date headings, cookie counts by domain —
-counts only, never values — user agent, webdriver, page-text
-start when no list rendered, rows dropped by reason). Please screenshot the full
-result including that debug line to decide whether an
-exact-timestamp enrichment feature is worth building.
+entries)** shows exactly the order yt-dlp returned on the last
+poll (newest first), total entries, watched count, and a
+**Recorded at poll** column: the latest poll that recorded that
+clip as an event (clips watched since the last poll show this
+poll; previously recorded rewatches show that poll; — if never
+recorded, e.g. baseline clips). A clip absent from the list was
+not returned by yt-dlp. Stored in SQLite across restarts;
+`/api/status` carries `last_snapshot_debug`.
 
 ### Limitations
 
@@ -520,27 +419,22 @@ playback device. Rewatches are recorded again in watch order
 This is an unofficial mechanism (yt-dlp + cookies) and can break when
 YouTube changes.
 
-### v0.6.1: auto-login thủ công / manual auto-login + poll_schedule toggle
+### v0.7.0: bản gọn, đăng nhập tay / clean release, manual login
 
-Điền `google_email`/`google_password` (và `google_totp_secret` nếu
-bật xác thực 2 bước) trong Configuration — chỉ tài khoản YouTube
-riêng, không Gmail chính; mật khẩu lưu trong cấu hình add-on trên
-HAOS, ai có admin HA hoặc backup không mã hoá đều đọc được, không
-ghi log, chỉ gửi tới trang đăng nhập Google — rồi bấm **Đăng nhập
-tự động & trích xuất My Activity** trong panel. Một lần thử duy
-nhất; sai mật khẩu/captcha/xác nhận điện thoại thì dừng ngay không
-thử lại. Trích xuất xong add-on xuất cookie mới và poll một lượt.
-Dòng My Activity chưa ghi vào thống kê ở bản này. Option
-`poll_schedule_enabled` bật/tắt lịch khung giờ mà không xoá khung.
+Bản 0.7.0 bỏ hẳn trích xuất My Activity và đăng nhập tự động
+(Google hiện trang thách thức với đăng nhập tự động, kiểm chứng
+2026-12-25): không còn option `google_email`/`google_password`/
+`google_totp_secret`, add-on không lưu mật khẩu, người dùng đăng
+nhập tay qua **Đăng nhập / Làm mới phiên** như các bản trước.
+Đã điền mật khẩu ở 0.6.1 thì xoá khỏi Configuration. Bảng lịch
+sử lần poll cuối: bỏ cột phân loại, thêm cột giờ poll ghi nhận;
+bỏ mục lịch sử poll trong panel.
 
-Fill `google_email`/`google_password` (and `google_totp_secret` if
-2-step verification is on) in Configuration — dedicated YouTube
-account only, never your main Gmail; the password is stored in the
-add-on configuration on HAOS, readable by HA admins or unencrypted
-backups, never logged, sent only to Google sign-in — then press
-**Auto-login & extract My Activity** in the panel. One attempt
-only; wrong password/captcha/phone confirmation stops immediately
-with no retry. After extraction the add-on exports fresh cookies
-and polls once. My Activity rows are not written to statistics in
-this version. `poll_schedule_enabled` toggles the frame schedule
-without deleting frames.
+v0.7.0 removes My Activity extraction and auto-login entirely
+(Google shows a challenge page to automated sign-in, verified
+2026-12-25): no `google_email`/`google_password`/
+`google_totp_secret` options, no stored password; sign in
+manually via **Log in / Refresh session** as before. Clear any
+password entered on v0.6.1 from Configuration. The last-poll
+history table drops classification for a recorded-at-poll
+column; the panel poll-history section is removed.

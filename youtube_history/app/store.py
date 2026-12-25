@@ -171,6 +171,22 @@ class Store:
             return None
         return data if isinstance(data, dict) else None
 
+    def recorded_times_for(self, video_ids: list[str]) -> dict[str, str]:
+        """Latest recorded poll time (first_seen_at) per video id.
+
+        Only clips with a recorded event appear; baseline/never-
+        recorded clips are absent (panel shows —)."""
+        if not video_ids:
+            return {}
+        placeholders = ",".join("?" * len(video_ids))
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT video_id, MAX(first_seen_at) AS recorded_at FROM events"
+                f" WHERE video_id IN ({placeholders}) GROUP BY video_id",
+                video_ids,
+            ).fetchall()
+        return {row["video_id"]: row["recorded_at"] for row in rows}
+
     def update_channel(self, video_id: str, channel: str) -> int:
         """Fill channel for all events of a video that lack one."""
         if not channel:
@@ -217,18 +233,6 @@ class Store:
                 " FROM polls ORDER BY id DESC LIMIT 1"
             ).fetchone()
         return dict(row) if row else None
-
-    def recent_polls(self, limit: int = 10) -> list[dict]:
-        """Newest-first poll history, so a shrinking/poisoned feed
-        (entries_count collapsing, suspicious_entries rows) is
-        visible in the panel instead of silently swallowing clips."""
-        with self._lock, self._connect() as conn:
-            rows = conn.execute(
-                "SELECT started_at,finished_at,status,detail,entries_count,new_events"
-                " FROM polls ORDER BY id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
 
     def today_count(self) -> int:
         return len(self.clips_for_date(self.now().strftime("%Y-%m-%d")))

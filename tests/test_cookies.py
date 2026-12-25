@@ -4,8 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "youtube_history"))
 
-from app.cookies import (cdp_cookies_to_netscape, count_cookie_lines,
-                         parse_netscape_cookies)
+from app.cookies import cdp_cookies_to_netscape, count_cookie_lines
 
 CDP_COOKIES = [
     {"name": "SID", "value": "abc", "domain": ".youtube.com", "path": "/",
@@ -41,49 +40,6 @@ class NetscapeTest(unittest.TestCase):
         self.assertEqual(count_cookie_lines(text), 0)
         self.assertTrue(text.startswith("# Netscape HTTP Cookie File"))
 
-
-class ParseNetscapeTest(unittest.TestCase):
-    TEXT = "\n".join([
-        "# Netscape HTTP Cookie File",
-        "#HttpOnly_.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\tSECRET1",
-        ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tSECRET2",
-        "#HttpOnly_accounts.google.com\tFALSE\t/\tTRUE\t1893456000\t__Host-GAPS\tSECRET3",
-        ".google.com\tTRUE\t/\tFALSE\t1893456000\t__Secure-3PSID\tSECRET4",
-        ".google.com\tTRUE\t/\tTRUE\t1000000000\tOLD\tSECRET5",
-        ".example.com\tTRUE\t/\tTRUE\t1893456000\ttracker\tSECRET6",
-        "dòng hỏng không đủ cột",
-        "",
-    ]) + "\n"
-
-    def test_parse_prefix_session_expired_and_skips(self):
-        params, stats = parse_netscape_cookies(self.TEXT, now=1700000000)
-        by_name = {p["name"]: p for p in params}
-        self.assertEqual(stats, {"parsed": 4, "skipped": 2, "expired": 1})
-        sid = by_name["SID"]
-        self.assertTrue(sid["httpOnly"])
-        self.assertEqual(sid["domain"], ".google.com")
-        self.assertEqual(sid["url"], "https://google.com/")
-        self.assertEqual(sid["expires"], 1893456000)
-        # Session cookie: no expires key at all.
-        self.assertNotIn("expires", by_name["LOGIN_INFO"])
-        self.assertFalse(by_name["LOGIN_INFO"]["httpOnly"])
-        # __Host-: secure, path /, no Domain attribute, host url.
-        gaps = by_name["__Host-GAPS"]
-        self.assertTrue(gaps["secure"])
-        self.assertEqual(gaps["path"], "/")
-        self.assertNotIn("domain", gaps)
-        self.assertEqual(gaps["url"], "https://accounts.google.com/")
-        # __Secure- forces secure even if file says FALSE.
-        self.assertTrue(by_name["__Secure-3PSID"]["secure"])
-        self.assertNotIn("OLD", by_name)
-        self.assertNotIn("tracker", by_name)
-
-    def test_roundtrip_export_then_parse(self):
-        text = cdp_cookies_to_netscape(CDP_COOKIES)
-        params, stats = parse_netscape_cookies(text, now=1700000000)
-        self.assertEqual(stats["parsed"], 3)
-        self.assertEqual({p["name"] for p in params},
-                         {"SID", "HSID", "VISITOR_INFO1_LIVE"})
 
 
 if __name__ == "__main__":

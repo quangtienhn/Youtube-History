@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0
+
+- **Bản gọn để dùng hằng ngày.** Bỏ hẳn trích xuất My Activity và
+  đăng nhập tự động: kiểm chứng trên máy thật 2026-12-25, Google
+  hiện trang thách thức không nhận diện được với đăng nhập tự
+  động (dừng sau 77,2 giây). Không còn option
+  `google_email`/`google_password`/`google_totp_secret`, không
+  lưu mật khẩu — đăng nhập tay qua màn hình đăng nhập như trước;
+  đã điền mật khẩu ở 0.6.1 thì xoá khỏi Configuration. Bảng
+  **Lịch sử yt-dlp lần poll cuối** giữ nguyên thứ tự snapshot,
+  bỏ cột **Phân loại**, thêm cột **Giờ poll ghi nhận** (giờ poll
+  gần nhất đã ghi clip thành sự kiện, — nếu chưa từng ghi); bỏ
+  mục **Lịch sử poll (10 lượt gần nhất)** khỏi panel và
+  `poll_history` khỏi `/api/status`. Lõi poll giữ nguyên: ghi
+  theo thứ tự xem kể cả xem lại, `poll_schedule` +
+  `poll_schedule_enabled`, cảnh báo từ khoá, chống nhiễm
+  snapshot. / **Clean daily-use release.** My Activity extraction
+  and auto-login are removed entirely: verified on the real
+  install 2026-12-25, Google shows an unrecognised challenge
+  page to automated sign-in (stopped after 77.2s). No more
+  `google_email`/`google_password`/`google_totp_secret` options,
+  no stored password — manual sign-in via the login screen as
+  before; clear any password entered on v0.6.1 from
+  Configuration. The **yt-dlp history at last poll** table keeps
+  snapshot order, drops the **Classification** column, gains a
+  **Recorded at poll** column (latest poll that recorded the
+  clip, — if never recorded); the panel **Poll history** section
+  and `poll_history` in `/api/status` are removed. Poll core
+  unchanged: order-based recording incl. rewatches,
+  `poll_schedule` + `poll_schedule_enabled`, keyword alerts,
+  snapshot-poisoning guard.
+
 ## 0.6.1
 
 - **Đăng nhập tự động thủ công + trích xuất My Activity.** Tuỳ chọn

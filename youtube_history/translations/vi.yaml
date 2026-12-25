@@ -40,30 +40,6 @@ configuration:
       Nếu tiêu đề hoặc tên kênh khớp bất kỳ từ khoá nào trong đây
       thì không cảnh báo. Dùng để gỡ báo oan (ví dụ "ma sói" là
       board game).
-  google_email:
-    name: Email Google (tài khoản riêng, tự đăng nhập)
-    description: >-
-      Tuỳ chọn, chỉ dùng khi bấm nút tự đăng nhập thủ công. Chỉ
-      dùng tài khoản YouTube riêng, không dùng Gmail chính. Lưu
-      trong cấu hình add-on trên HAOS; ai có quyền admin HA hoặc
-      lấy được backup không mã hoá đều đọc được. Chỉ gửi tới trang
-      đăng nhập Google. Để trống nếu muốn đăng nhập tay.
-  google_password:
-    name: Mật khẩu Google (tài khoản riêng)
-    description: >-
-      Mật khẩu của tài khoản riêng ở trên, chỉ dùng khi bấm
-      "Đăng nhập tự động & trích xuất My Activity" trong panel.
-      Lưu trong cấu hình add-on trên HAOS; ai có quyền admin HA
-      hoặc backup không mã hoá đều đọc được. Không ghi log, không
-      gửi đi đâu ngoài trang đăng nhập Google. Dùng mật khẩu riêng,
-      không trùng nơi khác.
-  google_totp_secret:
-    name: Khoá TOTP (tuỳ chọn, xác thực 2 bước)
-    description: >-
-      Khoá TOTP base32 tuỳ chọn nếu tài khoản riêng bật xác thực
-      2 bước. Cùng cảnh báo lưu trữ như mật khẩu: mật khẩu + TOTP
-      là giao toàn bộ tài khoản cho máy này. Để trống nếu không
-      cần; xác nhận trên điện thoại không bao giờ được tự động hoá.
   poll_schedule_enabled:
     name: Bật/tắt lịch poll theo khung giờ
     description: >-
