@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.5.5 (thử nghiệm / experimental)
+
+- **My Activity: chẩn đoán phiên sâu hơn, không đổi hành vi.**
+  Trên máy thật 2026-12-25 14:42 phiên panel OK, poll thủ công OK,
+  nhưng trích xuất headed YouTube-trước vẫn rơi vào trang chào
+  "Welcome to My Activity" kèm chữ "Sign in" (cookie google
+  11/youtube 12/khác 10, UA Chrome thường, webdriver không) —
+  cookie YouTube cho yt-dlp sống trong khi
+  myactivity.google.com coi profile là chưa đăng nhập. Dòng chẩn
+  đoán nay thêm: tên cookie theo domain google/youtube (chỉ tên,
+  không giá trị), có/thiếu từng cookie phiên chính (SID, HSID,
+  SSID, APISID, SAPISID, __Secure-1PSID/3PSID,
+  __Secure-1PAPISID/3PAPISID, LOGIN_INFO, VISITOR_INFO1_LIVE),
+  trạng thái đăng nhập của trang YouTube-trước (avatar hay nút
+  Sign in/Đăng nhập, số link video, chữ đầu trang), và link trên
+  trang chào (chữ + host/path, chỉ giữ `service` và đích
+  `continue` dạng host/path). Giới hạn bảo vệ phiên giữ nguyên;
+  chưa ghi thống kê. / **My Activity: deeper session diagnostics,
+  no behaviour change.** On the real machine 2026-12-25 14:42 the
+  panel session was OK and a manual poll succeeded, yet headed
+  YouTube-first extraction still landed on the "Welcome to My
+  Activity" shell with "Sign in" text (cookies google
+  11/youtube 12/other 10, normal Chrome UA, no webdriver) —
+  YouTube cookies for yt-dlp work while myactivity.google.com
+  treats the profile as signed out. The debug line now adds:
+  cookie names by google/youtube domain (names only, never
+  values), presence/absence of each key session cookie (SID,
+  HSID, SSID, APISID, SAPISID, __Secure-1PSID/3PSID,
+  __Secure-1PAPISID/3PAPISID, LOGIN_INFO, VISITOR_INFO1_LIVE),
+  the YouTube-first page's sign-in state (avatar vs Sign
+  in/Đăng nhập button, video-link count, page-text start), and
+  welcome-page links (text + host/path, keeping only `service`
+  and the `continue` target as host/path). Session safeguards
+  unchanged; still no statistics writes.
+
 ## 0.5.4 (thử nghiệm / experimental)
 
 - **My Activity: YouTube-trước + đóng trình duyệt êm + chẩn đoán

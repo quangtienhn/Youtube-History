@@ -414,6 +414,96 @@ def cookie_domain_counts(cookies) -> dict:
     return counts
 
 
+# Session cookies whose presence distinguishes a full Google
+# sign-in from a YouTube-only one (verified symptom 2026-12-25:
+# yt-dlp poll OK yet myactivity.google.com says "Sign in").
+KEY_COOKIES = (
+    "SID", "HSID", "SSID", "APISID", "SAPISID",
+    "__Secure-1PSID", "__Secure-3PSID",
+    "__Secure-1PAPISID", "__Secure-3PAPISID",
+    "LOGIN_INFO", "VISITOR_INFO1_LIVE",
+)
+_COOKIE_NAME_RE = re.compile(r"^[A-Za-z0-9_\-\.]{1,64}$")
+
+
+def _cookie_group(domain: str) -> str:
+    domain = str(domain or "").lower().lstrip(".")
+    if domain == "google.com" or domain.endswith(".google.com"):
+        return "google.com"
+    if domain == "youtube.com" or domain.endswith(".youtube.com"):
+        return "youtube.com"
+    return "other"
+
+
+def cookie_names_by_domain(cookies) -> dict:
+    """Cookie NAMES grouped by domain suffix, sorted, deduplicated.
+    Values are never read; names failing a strict pattern are
+    dropped so nothing arbitrary reaches the panel."""
+    groups: dict[str, set] = {"google.com": set(), "youtube.com": set()}
+    for cookie in cookies or []:
+        if not isinstance(cookie, dict):
+            continue
+        group = _cookie_group(cookie.get("domain", ""))
+        name = str(cookie.get("name", ""))
+        if group in groups and _COOKIE_NAME_RE.match(name):
+            groups[group].add(name)
+    return {k: sorted(v) for k, v in groups.items()}
+
+
+def key_cookie_presence(cookies) -> dict:
+    """Presence/absence of the key session cookies, any domain."""
+    present = {
+        str(c.get("name", ""))
+        for c in cookies or [] if isinstance(c, dict)
+    }
+    return {name: name in present for name in KEY_COOKIES}
+
+
+def classify_warmup_signin(probe: dict | None) -> str:
+    """Warmup YouTube page: 'signed_in' (avatar, no sign-in
+    button), 'signed_out' (sign-in button, no avatar), else
+    'unknown' (both/neither marker seen — never guessed)."""
+    probe = probe or {}
+    avatar = bool(probe.get("has_avatar"))
+    sign_in = bool(probe.get("has_sign_in"))
+    if avatar and not sign_in:
+        return "signed_in"
+    if sign_in and not avatar:
+        return "signed_out"
+    return "unknown"
+
+
+def sanitize_link(link) -> dict:
+    """Welcome-page link for debug: visible text + host/path only.
+    Query is stripped except a plain `service` value and the
+    `continue` target reduced to host+path, so the sign-in
+    destination pattern is visible without any token."""
+    if not isinstance(link, dict):
+        return {"text": "", "href": ""}
+    text = " ".join(str(link.get("text", "")).split())[:60]
+    raw = str(link.get("href", ""))
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return {"text": text, "href": ""}
+    if not parsed.hostname:
+        return {"text": text, "href": (parsed.path or "")[:120]}
+    href = f"{parsed.scheme}://{parsed.hostname}{parsed.path}"
+    params = parse_qs(parsed.query)
+    service = (params.get("service") or [""])[0]
+    if re.fullmatch(r"[A-Za-z0-9_\-]{1,40}", service or ""):
+        href += f"?service={service}"
+    cont = (params.get("continue") or [""])[0]
+    if cont:
+        try:
+            cp = urlparse(cont)
+        except ValueError:
+            cp = None
+        if cp is not None and cp.hostname:
+            href += f" continue={cp.scheme}://{cp.hostname}{cp.path}"
+    return {"text": text, "href": href[:200]}
+
+
 def build_debug(payload: dict, dropped: dict,
                 load_more_clicks: int = 0,
                 extra: dict | None = None) -> dict:
@@ -451,6 +541,25 @@ def build_debug(payload: dict, dropped: dict,
             k: int((extra.get("cookie_counts") or {}).get(k, 0))
             for k in ("google.com", "youtube.com", "other", "total")
         },
+        "cookie_names": {
+            k: [str(n)[:64] for n in
+                ((extra.get("cookie_names") or {}).get(k) or [])][:40]
+            for k in ("google.com", "youtube.com")
+        },
+        "key_cookies": {
+            name: bool((extra.get("key_cookies") or {}).get(name))
+            for name in KEY_COOKIES
+        },
+        "warmup_signin": classify_warmup_signin(warmup),
+        "warmup_watch_links": int(warmup.get("watch_links") or 0),
+        "warmup_snippet": " ".join(
+            str(warmup.get("text_snippet", "")).split())[:200],
+        "page_links": (
+            [sanitize_link(link)
+             for link in (payload.get("links") or [])[:12]]
+            if welcome or int(payload.get("listitem_count") or 0) == 0
+            else []
+        ),
         "user_agent": str(payload.get("user_agent", ""))[:160],
         "webdriver": bool(payload.get("webdriver")),
         "text_snippet": snippet,
@@ -564,6 +673,46 @@ JSON.stringify((() => {
     watch_links: watch,
     listitem_count: document.querySelectorAll('[role="listitem"]').length,
     body_text_length: document.body ? (document.body.innerText || '').length : 0,
+    has_password: !!document.querySelector('input[type="password"]'),
+    has_captcha: !!document.querySelector(
+      'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
+    user_agent: navigator.userAgent || '',
+    webdriver: !!navigator.webdriver,
+    text_snippet: document.body
+      ? (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      : '',
+    links: Array.from(document.querySelectorAll('a[href]')).slice(0, 12)
+      .map(a => ({text: (a.innerText || a.textContent || '')
+        .replace(/\s+/g, ' ').trim().slice(0, 60), href: a.href})),
+  };
+})())
+"""
+
+# Warmup probe: signed-in markers on the YouTube history page.
+# Avatar/account button vs a Sign in / Dang nhap button; history
+# video-link count; first text. Markers only, no interaction.
+_WARMUP_PROBE_JS = r"""
+JSON.stringify((() => {
+""" + _WATCH_LINK_JS + r"""
+  let watch = 0;
+  document.querySelectorAll('a[href]').forEach(a => {
+    if (isWatchHref(a.href)) watch++;
+  });
+  const avatar = !!document.querySelector(
+    '#avatar-btn, button#avatar-btn, ytd-topbar-menu-button-renderer img, ' +
+    'button[aria-label*="Google Account" i], button[aria-label*="Tài khoản Google" i]');
+  const signIn = Array.from(document.querySelectorAll('a[href], button'))
+    .some(el => /accounts\.google\.com\/(ServiceLogin|signin)/i
+        .test(el.href || '') ||
+      /^(sign in|đăng nhập)$/i.test(
+        (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()));
+  return {
+    url: location.href,
+    title: document.title,
+    watch_links: watch,
+    listitem_count: 0,
+    has_avatar: avatar,
+    has_sign_in: signIn,
     has_password: !!document.querySelector('input[type="password"]'),
     has_captcha: !!document.querySelector(
       'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
@@ -771,16 +920,22 @@ class MyActivityExtractor:
         return False
 
 
-    async def _cookie_counts(self, call) -> dict:
-        """Cookie counts by domain suffix (names/domains only,
-        values never leave the browser). Debug only; {} on failure."""
+    async def _cookie_debug(self, call) -> dict:
+        """Cookie counts + names + key-cookie presence (names and
+        domains only, values never leave the browser). Debug only;
+        empty structures on failure."""
         try:
             await call("Network.enable")
             try:
                 result = await call("Network.getAllCookies")
             except RuntimeError:
                 result = await call("Storage.getCookies")
-            return cookie_domain_counts(result.get("cookies", []))
+            cookies = result.get("cookies", [])
+            return {
+                "cookie_counts": cookie_domain_counts(cookies),
+                "cookie_names": cookie_names_by_domain(cookies),
+                "key_cookies": key_cookie_presence(cookies),
+            }
         except Exception:  # noqa: BLE001 - diagnostic only
             return {}
 
@@ -792,11 +947,17 @@ class MyActivityExtractor:
         If the YouTube landing is a login page, the caller aborts
         with session_dead and My Activity is never opened."""
         await asyncio.sleep(WARMUP_SETTLE_S)
-        probe = json.loads(await _evaluate(call, _PROBE_JS) or "{}")
+        probe = json.loads(await _evaluate(call, _WARMUP_PROBE_JS) or "{}")
         extra = {
-            "warmup": {"url": probe.get("url", ""),
-                       "title": probe.get("title", "")},
-            "cookie_counts": await self._cookie_counts(call),
+            "warmup": {
+                "url": probe.get("url", ""),
+                "title": probe.get("title", ""),
+                "has_avatar": bool(probe.get("has_avatar")),
+                "has_sign_in": bool(probe.get("has_sign_in")),
+                "watch_links": int(probe.get("watch_links") or 0),
+                "text_snippet": str(probe.get("text_snippet", ""))[:200],
+            },
+            **await self._cookie_debug(call),
         }
         if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
             return probe, extra

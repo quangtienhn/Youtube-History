@@ -126,7 +126,7 @@ const STRINGS = {
     myActivityCooldown: 'Chưa chạy lại được: {detail}',
     myActivityBusy: 'Trình duyệt đang bận (đăng nhập hoặc làm mới cookie), thử lại sau.',
     myActivityError: 'Trích xuất lỗi sau {seconds} giây: {detail}',
-    myActivityDebug: 'Chẩn đoán: YouTube-trước {warmupUrl} “{warmupTitle}” · trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem, {listitems} thẻ hoạt động, bấm Tải thêm {clicks} lần · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · trang chào: {welcome} · cookie google {ckGoogle}/youtube {ckYoutube}/khác {ckOther} · UA {ua} · webdriver: {webdriver} · chữ đầu trang “{snippet}” · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
+    myActivityDebug: 'Chẩn đoán: YouTube-trước {warmupUrl} “{warmupTitle}” · trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem, {listitems} thẻ hoạt động, bấm Tải thêm {clicks} lần · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · trang chào: {welcome} · cookie google {ckGoogle}/youtube {ckYoutube}/khác {ckOther} · cookie chính có [{keyPresent}] thiếu [{keyMissing}] · tên cookie google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-trước đăng nhập: {warmupSignin}, {warmupWatch} link video, chữ đầu “{warmupSnippet}” · link trang chào [{pageLinks}] · UA {ua} · webdriver: {webdriver} · chữ đầu trang “{snippet}” · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
     yes: 'có',
     no: 'không',
   },
@@ -191,7 +191,7 @@ const STRINGS = {
     myActivityCooldown: 'Cannot run yet: {detail}',
     myActivityBusy: 'Browser is busy (login or cookie refresh), try again later.',
     myActivityError: 'Extraction failed after {seconds}s: {detail}',
-    myActivityDebug: 'Debug: YouTube-first {warmupUrl} “{warmupTitle}” · page {url} · title “{title}” · {anchors} links, {watch} watch links, {listitems} activity cards, {clicks} load-more click(s) · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · welcome shell: {welcome} · cookies google {ckGoogle}/youtube {ckYoutube}/other {ckOther} · UA {ua} · webdriver: {webdriver} · page text start “{snippet}” · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
+    myActivityDebug: 'Debug: YouTube-first {warmupUrl} “{warmupTitle}” · page {url} · title “{title}” · {anchors} links, {watch} watch links, {listitems} activity cards, {clicks} load-more click(s) · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · welcome shell: {welcome} · cookies google {ckGoogle}/youtube {ckYoutube}/other {ckOther} · key cookies present [{keyPresent}] missing [{keyMissing}] · cookie names google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-first sign-in: {warmupSignin}, {warmupWatch} video links, text start “{warmupSnippet}” · welcome-page links [{pageLinks}] · UA {ua} · webdriver: {webdriver} · page text start “{snippet}” · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
     yes: 'yes',
     no: 'no',
   },
@@ -384,7 +384,18 @@ function renderMyActivity() {
   if (d) {
     const dr = d.dropped || {};
     const ck = d.cookie_counts || {};
+    const keyCk = d.key_cookies || {};
+    const ckNames = d.cookie_names || {};
     s += '\n' + t('myActivityDebug', {
+      keyPresent: Object.keys(keyCk).filter(k => keyCk[k]).join(' ') || '—',
+      keyMissing: Object.keys(keyCk).filter(k => !keyCk[k]).join(' ') || '—',
+      ckNamesGoogle: (ckNames['google.com'] || []).join(' ') || '—',
+      ckNamesYoutube: (ckNames['youtube.com'] || []).join(' ') || '—',
+      warmupSignin: d.warmup_signin || 'unknown',
+      warmupWatch: d.warmup_watch_links ?? '?',
+      warmupSnippet: d.warmup_snippet || '—',
+      pageLinks: (d.page_links || [])
+        .map(l => (l.text ? l.text + ' → ' : '') + l.href).join(' | ') || '—',
       warmupUrl: d.warmup_url || '—', warmupTitle: d.warmup_title || '—',
       ckGoogle: ck['google.com'] ?? '?', ckYoutube: ck['youtube.com'] ?? '?',
       ckOther: ck.other ?? '?', ua: d.user_agent || '—',

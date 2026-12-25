@@ -53,7 +53,7 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.4):** nút **Thử trích xuất My Activity (thử
+- **Thử nghiệm (0.5.5):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
   trên màn hình ảo Xvfb, mở YouTube history trước rồi mới vào
   My Activity trong cùng phiên (headed vào thẳng My Activity vẫn
@@ -69,8 +69,9 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   terminate. Nếu kết quả vẫn báo trang chào, hãy mở màn hình đăng
   nhập của add-on, kiểm tra `myactivity.google.com/product/youtube`
   có hiện danh sách không, đăng nhập/xác nhận nếu Google hỏi rồi
-  chạy lại; chụp toàn bộ dòng chẩn đoán (trang YouTube-trước, số
-  cookie theo domain, User-Agent).
+  chạy lại; chụp toàn bộ dòng chẩn đoán (trang YouTube-trước gồm trạng
+  thái đăng nhập, tên cookie + cookie phiên chính có/thiếu,
+  link trang chào, User-Agent).
 
 ## Giới hạn — đọc trước khi tin số liệu
 
@@ -199,7 +200,7 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.4):** the panel button **Try My Activity
+- **Experimental (0.5.5):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it runs
   headed on a virtual Xvfb display, opens YouTube history first
   and then My Activity in the same session (headed direct
@@ -217,8 +218,9 @@ from **Local apps**.
   welcome shell, open the add-on login screen, check
   `myactivity.google.com/product/youtube` shows the list, sign
   in/acknowledge if asked, then run again; screenshot the full
-  debug line (YouTube-first landing, cookie counts by domain,
-  user agent).
+  debug line (YouTube-first landing incl. sign-in state,
+  cookie names + key session cookies present/missing,
+  welcome-page links, user agent).
 
 ### Limitations — read before trusting the numbers
 

@@ -140,7 +140,7 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.4)
+### Thử nghiệm My Activity (0.5.5)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
 cụ chẩn đoán, chưa phải tính năng chính thức. Nó chạy headed trên
@@ -171,7 +171,9 @@ hiện không, đăng nhập/xác nhận nếu Google hỏi, rồi chạy lại;
 ở đó hiện danh sách mà trích xuất vẫn báo vậy, chụp kết quả kèm
 toàn bộ dòng chẩn đoán. Kết quả kèm dòng chẩn đoán sâu (trang
 YouTube-trước, trang cuối, số link/link xem, tiêu đề ngày, số
-cookie theo domain — chỉ đếm, không giá trị — User-Agent,
+cookie theo domain — chỉ tên/đếm, không giá trị — cookie
+phiên chính có/thiếu, trạng thái đăng nhập trang YouTube-trước,
+link trang chào, User-Agent,
 webdriver, chữ đầu trang khi không có danh sách, số dòng bị bỏ
 theo từng lý do). Hãy chụp toàn
 bộ kết quả gồm dòng chẩn đoán đó để quyết định có làm tính năng bổ sung giờ chính xác hay
@@ -343,7 +345,7 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.4)
+### My Activity experiment (0.5.5)
 
 The panel button **Try My Activity extraction (experimental)** is a
 diagnostic tool, not an official feature yet. It runs headed on a
