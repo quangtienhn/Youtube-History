@@ -16,6 +16,7 @@ class Config:
     poll_minutes: int = 10
     # "HH:MM-HH:MM=minutes" lines; empty = fixed poll_minutes.
     poll_schedule: list[str] = field(default_factory=list)
+    poll_schedule_enabled: bool = True
     history_depth: int = 200
     sensitive_alert_enabled: bool = True
     sensitive_keywords: list[str] = field(
@@ -24,6 +25,11 @@ class Config:
     exclude_keywords: list[str] = field(
         default_factory=lambda: list(DEFAULT_EXCLUDE_KEYWORDS)
     )
+    # Optional auto-login for the DEDICATED account (manual trigger
+    # only). Stored in add-on options on HAOS; never logged/returned.
+    google_email: str = ""
+    google_password: str = ""
+    google_totp_secret: str = ""
     data_dir: Path = DATA_DIR
     listen_host: str = "0.0.0.0"
     listen_port: int = 8099
@@ -70,12 +76,17 @@ def load_config() -> Config:
             cfg.history_depth = max(10, min(500, int(opts.get("history_depth", cfg.history_depth))))
         except (TypeError, ValueError):
             pass
+        if isinstance(opts.get("poll_schedule_enabled"), bool):
+            cfg.poll_schedule_enabled = opts["poll_schedule_enabled"]
         if isinstance(opts.get("sensitive_alert_enabled"), bool):
             cfg.sensitive_alert_enabled = opts["sensitive_alert_enabled"]
         if isinstance(opts.get("poll_schedule"), list):
             cfg.poll_schedule = [
                 str(v).strip() for v in opts["poll_schedule"] if str(v).strip()
             ]
+        for key in ("google_email", "google_password", "google_totp_secret"):
+            if isinstance(opts.get(key), str):
+                setattr(cfg, key, opts[key].strip())
         for key in ("sensitive_keywords", "exclude_keywords"):
             value = opts.get(key)
             if isinstance(value, list):
