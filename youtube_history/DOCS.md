@@ -140,7 +140,7 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.0)
+### Thử nghiệm My Activity (0.5.1)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
 cụ chẩn đoán, chưa phải tính năng chính thức. Nó mở trang
@@ -152,9 +152,9 @@ chính xác tới phút, và hiện số dòng + vài dòng mẫu trong panel.
 vệ phiên đăng nhập: chỉ chạy thủ công, một lần thử không retry,
 chờ 10 phút mới chạy lại được, tối đa 90 giây, 10 lần cuộn, 500
 dòng; gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
-và báo `challenge_detected`, không tương tác. Hãy báo lại kết quả
-hiện trong panel (thành công/thách thức/lỗi, thời gian chạy, số
-dòng) để quyết định có làm tính năng bổ sung giờ chính xác hay
+và báo `challenge_detected`, không tương tác. Kết quả kèm dòng chẩn đoán (trang cuối, số link/link xem, tiêu
+đề ngày tìm thấy, số dòng bị bỏ theo từng lý do). Hãy chụp toàn
+bộ kết quả gồm dòng chẩn đoán đó để quyết định có làm tính năng bổ sung giờ chính xác hay
 không.
 
 ### Giới hạn
@@ -323,7 +323,7 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.0)
+### My Activity experiment (0.5.1)
 
 The panel button **Try My Activity extraction (experimental)** is a
 diagnostic tool, not an official feature yet. It opens
@@ -335,10 +335,11 @@ panel. **Nothing is written to statistics and there is no
 schedule.** Session-protection limits: manual only, one attempt
 with no retries, 10-minute cooldown, at most 90 seconds, 10
 scrolls, 500 rows; a Google login/verification/captcha page aborts
-immediately as `challenge_detected` with no interaction. Please
-report the panel result (success/challenge/error, duration, row
-count) to decide whether an exact-timestamp enrichment feature is
-worth building.
+immediately as `challenge_detected` with no interaction. The result
+includes a debug line (final page, link/watch-link counts, date
+headings found, rows dropped by reason). Please screenshot the full
+result including that debug line to decide whether an
+exact-timestamp enrichment feature is worth building.
 
 ### Limitations
 

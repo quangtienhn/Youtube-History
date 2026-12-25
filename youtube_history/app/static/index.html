@@ -124,6 +124,9 @@ const STRINGS = {
     myActivityCooldown: 'Chưa chạy lại được: {detail}',
     myActivityBusy: 'Trình duyệt đang bận (đăng nhập hoặc làm mới cookie), thử lại sau.',
     myActivityError: 'Trích xuất lỗi sau {seconds} giây: {detail}',
+    myActivityDebug: 'Chẩn đoán: trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
+    yes: 'có',
+    no: 'không',
   },
   en: {
     locale: 'en-GB',
@@ -184,6 +187,9 @@ const STRINGS = {
     myActivityCooldown: 'Cannot run yet: {detail}',
     myActivityBusy: 'Browser is busy (login or cookie refresh), try again later.',
     myActivityError: 'Extraction failed after {seconds}s: {detail}',
+    myActivityDebug: 'Debug: page {url} · title “{title}” · {anchors} links, {watch} watch links · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
+    yes: 'yes',
+    no: 'no',
   },
 };
 
@@ -364,6 +370,21 @@ function renderMyActivity() {
   } else {
     s = t('myActivityError', {seconds: res.duration_seconds ?? '?',
       detail: res.detail || res.status});
+  }
+  const d = res.debug;
+  if (d) {
+    const dr = d.dropped || {};
+    s += '\n' + t('myActivityDebug', {
+      url: d.url || '—', title: d.page_title || '—',
+      anchors: d.total_anchors ?? '?', watch: d.watch_links ?? '?',
+      headingCount: d.heading_count ?? '?',
+      headings: (d.headings || []).join(' | ') || '—',
+      bodyChars: d.body_text_length ?? '?',
+      consent: t(d.consent_present ? 'yes' : 'no'),
+      dNotWatch: dr.not_watch_link ?? 0, dNoDate: dr.no_date_header ?? 0,
+      dBadDate: dr.unparseable_date ?? 0, dNoTime: dr.no_time ?? 0,
+      dOld: dr.older_than_cutoff ?? 0, dDup: dr.duplicate ?? 0,
+    });
   }
   el.textContent = s;
 }
