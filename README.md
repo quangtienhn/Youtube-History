@@ -53,16 +53,19 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.2):** nút **Thử trích xuất My Activity (thử
+- **Thử nghiệm (0.5.3):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: mở trang
-  My Activity của Google bằng profile đã đăng nhập, đọc các lượt
-  xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu trong
-  panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới hạn
-  1 lần thử, chờ 10 phút giữa hai lần, gặp trang xác minh của
-  Google là dừng ngay. Nếu kết quả báo chưa đăng nhập My Activity
-  (trang chào "Welcome to My Activity"), hãy mở màn hình đăng
-  nhập của add-on, vào `myactivity.google.com/product/youtube`
-  đăng nhập/xác nhận một lần rồi chạy lại.
+  My Activity của Google bằng profile đã đăng nhập, chạy headed
+  trên màn hình ảo Xvfb (Google phục vụ trang chào "Welcome to
+  My Activity" cho trình duyệt headless dù phiên còn tốt), đọc
+  các lượt xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu
+  trong panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới
+  hạn 1 lần thử, chờ 10 phút giữa hai lần, gặp trang xác minh của
+  Google là dừng ngay; RAM dùng thêm một chút trong vài giây
+  chạy. Nếu kết quả vẫn báo trang chào "Welcome to My Activity",
+  hãy mở màn hình đăng nhập của add-on, kiểm tra
+  `myactivity.google.com/product/youtube` có hiện danh sách
+  không, đăng nhập/xác nhận nếu Google hỏi rồi chạy lại.
 
 ## Giới hạn — đọc trước khi tin số liệu
 
@@ -191,16 +194,20 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.2):** the panel button **Try My Activity
+- **Experimental (0.5.3):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it opens
-  Google's My Activity page with the logged-in profile, reads
-  watches since yesterday with exact watch times, and shows a
-  sample in the panel. Nothing is written to statistics and there
-  is no schedule yet; one attempt only, 10-minute cooldown, and a
-  Google verification page aborts immediately. If the result says
-  not signed in to My Activity (the "Welcome to My Activity"
-  shell), open the add-on login screen, sign in at
-  `myactivity.google.com/product/youtube` once, then run again.
+  Google's My Activity page with the logged-in profile, running
+  headed on a virtual Xvfb display (Google serves the "Welcome
+  to My Activity" shell to headless browsers even with a valid
+  session), reads watches since yesterday with exact watch times,
+  and shows a sample in the panel. Nothing is written to
+  statistics and there is no schedule yet; one attempt only,
+  10-minute cooldown, a Google verification page aborts
+  immediately, and RAM use is slightly higher during the
+  seconds-long run. If the result still reports the "Welcome to
+  My Activity" shell, open the add-on login screen, check
+  `myactivity.google.com/product/youtube` shows the list, sign
+  in/acknowledge if asked, then run again.
 
 ### Limitations — read before trusting the numbers
 
