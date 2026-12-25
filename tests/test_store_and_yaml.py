@@ -139,7 +139,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.5.8")
+        self.assertEqual(str(cfg["version"]), "0.6.0")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)

@@ -52,6 +52,15 @@
   </table>
 </div>
 
+<div class="card" id="pollHistoryCard">
+  <h2 data-i18n="pollHistoryHeading"></h2>
+  <p class="muted" data-i18n="pollHistoryNote"></p>
+  <table>
+    <thead><tr><th data-i18n="colPollTime"></th><th data-i18n="colPollStatus"></th><th data-i18n="colPollEntries"></th><th data-i18n="colPollNew"></th><th data-i18n="colPollDetail"></th></tr></thead>
+    <tbody id="pollHistoryRows"></tbody>
+  </table>
+</div>
+
 <div class="card" id="loginCard" style="display:none">
   <h2 data-i18n="loginHeading"></h2>
   <p class="muted" data-i18n="loginNote"></p>
@@ -85,7 +94,7 @@ const STRINGS = {
     scheduleLineNoNext: 'Poll mỗi {minutes} phút',
     today: 'Hôm nay',
     clipsUnit: 'clip',
-    note: 'Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem (poll mỗi {minutes} phút), không phải giờ bấm play chính xác. Xem lại cùng một clip có thể không được đếm thêm. Lần poll đầu tiên chỉ làm mốc, không tính các clip cũ vào hôm nay.',
+    note: 'Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem (poll mỗi {minutes} phút), không phải giờ bấm play chính xác. Xem lại cũng được ghi lại theo thứ tự xem giữa hai lượt poll. Lần poll đầu tiên chỉ làm mốc, không tính các clip cũ vào hôm nay.',
     btnPoll: 'Poll ngay',
     btnLogin: 'Đăng nhập / Làm mới phiên',
     btnCleanup: 'Dọn đợt ghi nhận bất thường',
@@ -111,8 +120,8 @@ const STRINGS = {
     pollOkAt: 'Poll OK lúc {time}',
     pollOk: 'Poll OK',
     pollBaseline: ', đã ghi mốc lịch sử (clip cũ không tính vào hôm nay)',
-    pollNew: ', thêm {count} clip mới',
-    pollNoNew: ', không có clip mới',
+    pollNew: ', ghi {count} clip đã xem (kể cả xem lại)',
+    pollNoNew: ', không có clip nào được xem thêm',
     pollAlerts: ' — ⚠️ {count} clip khớp từ khoá nhạy cảm',
     pollNeedLogin: 'Cần đăng nhập lại: {detail}',
     pollNeedLoginDefault: 'phiên đăng nhập đã hết hạn.',
@@ -142,15 +151,23 @@ const STRINGS = {
     yes: 'có',
     no: 'không',
     snapshotHeading: 'Lịch sử yt-dlp lần poll cuối (15 mục đầu)',
-    snapshotNote: 'Đây là đúng thứ yt-dlp trả về ở lần poll cuối, mới nhất trước. So với lịch sử xem/My Activity thật: clip không có trong danh sách này là yt-dlp không trả về; “đã biết” là clip đã nằm trong snapshot trước nên xem lại không đếm thêm; “lạ dưới mốc” là clip lạ nằm dưới clip đã biết sâu nhất nên bị loại theo luật chống flood.',
-    snapshotSummary: 'Poll lúc {time} · {entries} mục · {newCount} clip mới · mốc sâu nhất vị trí {boundary}',
+    snapshotNote: 'Đây là đúng thứ yt-dlp trả về ở lần poll cuối, mới nhất trước. Ghi nhận theo thứ tự: các clip trên đầu đã đổi vị trí so với snapshot trước là clip đã xem từ lượt poll trước (kể cả xem lại), được ghi theo đúng thứ tự xem; phần dưới giữ nguyên thứ tự cũ. Clip không có trong danh sách này là yt-dlp không trả về.',
+    snapshotSummary: 'Poll lúc {time} · {entries} mục · {newCount} clip đã xem từ lượt trước',
     snapshotEmpty: 'Chưa có dữ liệu — bấm Poll ngay một lần.',
     colClass: 'Phân loại',
-    classNew: 'mới — đã ghi',
-    classKnown: 'đã biết',
-    classBelow: 'lạ dưới mốc — bị loại',
+    classWatched: 'đã xem từ lượt poll trước — đã ghi',
+    classUnchanged: 'không đổi thứ tự',
     classBaseline: 'mốc đầu tiên',
     classNoOverlap: 'không trùng — đặt lại mốc',
+    pollSuspicious: 'Poll bị từ chối để bảo vệ snapshot: {detail}. Lượt poll tốt tiếp theo sẽ bù.',
+    pollHistoryHeading: 'Lịch sử poll (10 lượt gần nhất)',
+    pollHistoryNote: 'Số mục yt-dlp trả về mỗi lượt poll. Lượt nào trả 0 mục hoặc ít hơn một nửa snapshot trước (khi snapshot trước từ 20 mục) sẽ bị từ chối (suspicious_entries): không ghi clip, không đè snapshot, để clip không bị nuốt mất.',
+    pollHistoryEmpty: 'Chưa có lượt poll nào.',
+    colPollTime: 'Giờ poll',
+    colPollStatus: 'Trạng thái',
+    colPollEntries: 'Số mục',
+    colPollNew: 'Clip đã xem',
+    colPollDetail: 'Chi tiết',
   },
   en: {
     locale: 'en-GB',
@@ -161,7 +178,7 @@ const STRINGS = {
     scheduleLineNoNext: 'Polling every {minutes} min',
     today: 'Today',
     clipsUnit: 'clips',
-    note: 'Recorded times are when the add-on first saw a clip in the watch history (polling every {minutes} minutes), not the exact play time. Rewatching the same clip may not be counted again. The first poll only sets a baseline; older clips are not counted as today.',
+    note: 'Recorded times are when the add-on first saw a clip in the watch history (polling every {minutes} minutes), not the exact play time. Rewatches are recorded again, in watch order between polls. The first poll only sets a baseline; older clips are not counted as today.',
     btnPoll: 'Poll now',
     btnLogin: 'Log in / Refresh session',
     btnCleanup: 'Clean up abnormal batch',
@@ -187,8 +204,8 @@ const STRINGS = {
     pollOkAt: 'Poll OK at {time}',
     pollOk: 'Poll OK',
     pollBaseline: ', history baseline recorded (older clips not counted as today)',
-    pollNew: ', {count} new clip(s) added',
-    pollNoNew: ', no new clips',
+    pollNew: ', {count} watched clip(s) recorded (rewatches included)',
+    pollNoNew: ', nothing watched since last poll',
     pollAlerts: ' — ⚠️ {count} clip(s) matched sensitive keywords',
     pollNeedLogin: 'Re-login required: {detail}',
     pollNeedLoginDefault: 'the login session has expired.',
@@ -218,15 +235,23 @@ const STRINGS = {
     yes: 'yes',
     no: 'no',
     snapshotHeading: 'yt-dlp history at last poll (first 15 entries)',
-    snapshotNote: 'This is exactly what yt-dlp returned on the last poll, newest first. Compare with the real watch history/My Activity: a clip missing here was not returned by yt-dlp; “known” clips were already in the previous snapshot so rewatches are not counted again; “unknown below boundary” clips sit below the deepest known clip and were dropped by the anti-flood rule.',
-    snapshotSummary: 'Polled at {time} · {entries} entries · {newCount} new clip(s) · deepest known position {boundary}',
+    snapshotNote: 'This is exactly what yt-dlp returned on the last poll, newest first. Order-based recording: clips at the top that moved versus the previous snapshot were watched since the last poll (rewatches included) and are recorded in watch order; the suffix below keeps its previous order. A clip missing here was not returned by yt-dlp.',
+    snapshotSummary: 'Polled at {time} · {entries} entries · {newCount} clip(s) watched since last poll',
     snapshotEmpty: 'No data yet — click Poll now once.',
     colClass: 'Classification',
-    classNew: 'new — recorded',
-    classKnown: 'known',
-    classBelow: 'unknown below boundary — dropped',
+    classWatched: 'watched since last poll — recorded',
+    classUnchanged: 'unchanged order',
     classBaseline: 'baseline',
     classNoOverlap: 'no overlap — baseline reset',
+    pollSuspicious: 'Poll rejected to protect the snapshot: {detail}. The next healthy poll will catch up.',
+    pollHistoryHeading: 'Poll history (last 10 polls)',
+    pollHistoryNote: 'Entries yt-dlp returned per poll. A poll returning 0 entries, or fewer than half the previous snapshot (when that snapshot had at least 20 entries), is rejected (suspicious_entries): nothing recorded, snapshot not overwritten, so clips are not swallowed.',
+    pollHistoryEmpty: 'No polls yet.',
+    colPollTime: 'Poll time',
+    colPollStatus: 'Status',
+    colPollEntries: 'Entries',
+    colPollNew: 'Watched',
+    colPollDetail: 'Detail',
   },
 };
 
@@ -261,6 +286,8 @@ function formatPollResult(res) {
     if (res.alerts > 0) s += t('pollAlerts', {count: res.alerts});
     return s + '.';
   }
+  if (res.status === 'suspicious_entries')
+    return t('pollSuspicious', {detail: res.detail || ''});
   if (res.status === 'need_login')
     return t('pollNeedLogin', {detail: res.detail || t('pollNeedLoginDefault')});
   if (res.status === 'busy') return t('pollBusy');
@@ -293,6 +320,7 @@ function applyLanguage() {
   renderMyActivity();
   renderStatus();
   renderSnapshot();
+  renderPollHistory();
   renderClips();
 }
 
@@ -337,8 +365,8 @@ function renderSnapshot() {
     entries: d.entries, newCount: d.new_events,
     boundary: d.boundary_position ?? '—',
   });
-  const classKey = {new: 'classNew', known: 'classKnown',
-    unknown_below_boundary: 'classBelow', baseline: 'classBaseline',
+  const classKey = {watched_since_last_poll: 'classWatched',
+    unchanged: 'classUnchanged', baseline: 'classBaseline',
     no_overlap: 'classNoOverlap'};
   for (const c of d.head) {
     const tr = document.createElement('tr');
@@ -349,7 +377,31 @@ function renderSnapshot() {
     a.href = c.url; a.textContent = c.title;
     tr.querySelector('div').textContent = c.video_id;
     tr.children[2].textContent = c.channel || '';
-    tr.children[3].textContent = t(classKey[c.classification] || 'classKnown');
+    tr.children[3].textContent = t(classKey[c.classification] || 'classUnchanged');
+    tbody.appendChild(tr);
+  }
+}
+
+function renderPollHistory() {
+  const tbody = $('pollHistoryRows');
+  tbody.innerHTML = '';
+  const rows = (lastStatus && lastStatus.poll_history) || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted"></td></tr>';
+    tbody.querySelector('td').textContent = t('pollHistoryEmpty');
+    return;
+  }
+  for (const p of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td></td><td></td><td></td><td class="muted"></td>';
+    tr.children[0].textContent = new Date(p.started_at)
+      .toLocaleString(t('locale'), {day:'2-digit', month:'2-digit',
+        hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    tr.children[1].textContent = p.status;
+    if (p.status === 'suspicious_entries') tr.children[1].className = 'bad';
+    tr.children[2].textContent = p.entries_count;
+    tr.children[3].textContent = p.new_events;
+    tr.children[4].textContent = p.detail || '';
     tbody.appendChild(tr);
   }
 }
@@ -361,6 +413,7 @@ async function refreshStatus() {
   today = s.today;
   renderStatus();
   renderSnapshot();
+  renderPollHistory();
   if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
   if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
 }

@@ -19,12 +19,13 @@ from .browser import BrowserBusy, BrowserManager, NeedLogin
 from .config import Config
 from .history import (
     Clip,
-    detect_new_events,
+    detect_watched_events,
     has_snapshot_overlap,
     looks_like_auth_failure,
     parse_oembed_channel,
     parse_ytdlp_history,
     snapshot_debug,
+    suspicious_snapshot,
 )
 from .keywords import match_keyword
 from .notify import alert_sensitive_clip, notify_need_login
@@ -244,7 +245,42 @@ class Poller:
             return self.last_result
 
         previous_ids = self.store.latest_snapshot_ids()
-        new_clips = detect_new_events(previous_ids, clips)
+        # Snapshot poisoning guard: an empty or drastically truncated
+        # feed must not overwrite the last good snapshot, or the next
+        # healthy poll diffs against the poisoned one and swallows
+        # clips as baseline/known. Record nothing, keep the snapshot
+        # and the session state; the next good poll catches up.
+        suspicious = suspicious_snapshot(previous_ids, len(clips))
+        if suspicious:
+            detail = (
+                f"{suspicious}; snapshot kept, nothing recorded / "
+                "giữ snapshot cũ, không ghi gì"
+            )
+            log.warning("Poll rejected (suspicious_entries): %s", detail)
+            self.store.record_poll(
+                started, "suspicious_entries", detail, entries=len(clips),
+            )
+            self.last_result = {
+                "status": "suspicious_entries",
+                "entries": len(clips),
+                "previous_entries": len(previous_ids or []),
+                "new_events": 0,
+                "detail": detail,
+                "at": self.store.now().isoformat(),
+            }
+            return self.last_result
+        if previous_ids == []:
+            # An empty snapshot on disk (pre-guard poisoning or manual
+            # damage) must not silently swallow this poll: treat it
+            # as no baseline, but say so in the log.
+            log.warning(
+                "Previous snapshot is empty; treating this poll as a "
+                "fresh baseline (recording no events)"
+            )
+            previous_ids = None
+        # Order-based: top-k moved clips (rewatches included),
+        # chronological order. See history.watched_split.
+        new_clips = detect_watched_events(previous_ids, clips)
         seen_at = self.store.now()
         # Channel first so keyword matching can use channel names too.
         # Baseline poll: new_clips is empty, so old clips never alert;
