@@ -53,6 +53,16 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
+- **Chống nhiễm snapshot (0.5.9):** lượt poll mà yt-dlp trả 0 mục
+  hoặc ít hơn một nửa snapshot trước (snapshot trước từ 20 mục)
+  bị từ chối (`suspicious_entries`): không ghi clip, không đè
+  snapshot, lượt poll tốt kế tiếp bù lại — đóng đường một lượt
+  feed cụt nuốt mất clip. Panel thêm **Lịch sử poll (10 lượt gần
+  nhất)**. Clip mới đã kiểm chứng ghi đúng trên máy thật
+  2026-12-25; nguyên nhân đợt clip bị nuốt trước đó chưa chứng
+  minh được. Lưu ý: `history_depth` 50 nghĩa là xem lại trong 50
+  mục gần nhất không đếm thêm và mở hơn 50 clip giữa hai lượt
+  poll (nhất là khung 150 phút) có thể sót.
 - **Chẩn đoán (0.5.8):** panel có mục **Lịch sử yt-dlp lần poll
   cuối (15 mục đầu)** — đúng thứ yt-dlp trả về kèm phân loại
   từng clip (mới/đã biết/lạ dưới mốc), để đối chiếu khi poll OK
@@ -209,6 +219,18 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
+- **Snapshot-poisoning guard (0.5.9):** a poll where yt-dlp
+  returns 0 entries, or fewer than half the previous snapshot
+  (previous snapshot at least 20 entries), is rejected
+  (`suspicious_entries`): nothing recorded, snapshot not
+  overwritten, the next healthy poll catches up — closing the
+  path where one truncated feed swallows clips. The panel gains
+  **Poll history (last 10 polls)**. New-clip recording is
+  verified on the real install (2026-12-25); the cause of the
+  earlier swallowed clips is unproven. Note: `history_depth` 50
+  means rewatches within the last 50 entries are not counted
+  again and opening more than 50 clips between polls
+  (especially a 150-minute frame) can be missed.
 - **Diagnostics (0.5.8):** the panel shows **yt-dlp history at
   last poll (first 15 entries)** — exactly what yt-dlp returned
   with per-clip classification (new/known/unknown below

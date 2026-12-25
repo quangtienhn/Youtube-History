@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.5.9
+
+- **Chống nhiễm snapshot + lịch sử poll.** Kiểm chứng máy thật
+  2026-12-25 15:19: clip mới ghi nhận đúng (2 clip mới trên đầu,
+  49 mục — máy đang đặt `history_depth` 50 nên 49 là bình
+  thường, không phải bằng chứng co hẹp). Nhưng trước đó vài clip
+  xem gần đây (gồm clip 14:13) đã ở trạng thái “đã biết” trong
+  snapshot mà chưa từng được ghi, poll vẫn OK; nguyên nhân chưa
+  chứng minh được. Đường khả thi nhất: một lượt poll mà feed
+  yt-dlp trả về rỗng/cụt mạnh đã đè snapshot tốt, lượt poll đầy
+  đủ kế tiếp so với snapshot nhiễm đó và nuốt clip. Nay lượt
+  poll trả 0 mục, hoặc ít hơn một nửa snapshot trước (khi
+  snapshot trước từ 20 mục), bị từ chối với trạng thái
+  `suspicious_entries`: không ghi clip, không đè snapshot, không
+  đổi trạng thái phiên; lượt poll tốt tiếp theo so với snapshot
+  tốt cuối cùng và bù lại. Snapshot rỗng trên đĩa được coi là
+  chưa có mốc kèm cảnh báo log, không nuốt lặng. Panel thêm mục
+  **Lịch sử poll (10 lượt gần nhất)** (giờ, trạng thái, số mục,
+  clip mới, chi tiết; `/api/status` thêm `poll_history`) để việc
+  co hẹp/nhiễm nhìn thấy được. Lưu ý `history_depth` 50: xem lại
+  clip trong 50 mục gần nhất không đếm thêm, và mở hơn 50 clip
+  giữa hai lượt poll có thể sót — nhất là khung poll 150 phút. /
+  **Snapshot-poisoning guard + poll history.** Verified on the
+  real install 2026-12-25 15:19: new clips record correctly
+  (2 new at the top, 49 entries — that install runs
+  `history_depth` 50, so 49 is expected, not shrinkage
+  evidence). Earlier, though, several recently watched clips
+  (including the 14:13 one) were already “known” in the snapshot
+  without ever being recorded, with polls OK; the cause is
+  unproven. The most plausible path: a poll whose yt-dlp feed
+  came back empty or drastically truncated overwrote the good
+  snapshot, and the next full poll diffed against the poisoned
+  one and swallowed clips. Now a poll returning 0 entries, or
+  fewer than half the previous snapshot (when that snapshot had
+  at least 20 entries), is rejected as `suspicious_entries`:
+  nothing recorded, snapshot not overwritten, session state
+  unchanged; the next healthy poll diffs against the last good
+  snapshot and catches up. An empty snapshot on disk is treated
+  as no baseline with a log warning instead of silently
+  swallowing. The panel gains **Poll history (last 10 polls)**
+  (time, status, entries, new clips, detail; `/api/status`
+  gains `poll_history`) so shrinkage/poisoning is visible. Note
+  on `history_depth` 50: rewatches within the last 50 entries
+  are not counted again, and opening more than 50 clips between
+  polls can be missed — especially in a 150-minute poll frame.
+
 ## 0.5.8 (chẩn đoán / diagnostics)
 
 - **Chẩn đoán snapshot poll.** Poll báo OK nhưng vài clip xem gần

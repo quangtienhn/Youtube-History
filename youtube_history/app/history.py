@@ -181,6 +181,38 @@ def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
     }
 
 
+def suspicious_snapshot(previous_ids: list[str] | None,
+                        current_count: int) -> str | None:
+    """Why this poll must not overwrite the snapshot, or None if fine.
+
+    Snapshot poisoning guard (2026-12-25): several recently watched
+    clips were already "known" in the snapshot without ever being
+    recorded, while polls reported OK. The plausible path is a poll
+    whose yt-dlp feed came back empty or drastically truncated: it
+    overwrote the good snapshot, and the next full poll then diffed
+    against the poisoned one and swallowed clips as baseline/known.
+    Entry counts follow history_depth (the reporting install runs
+    depth 50, so ~49 entries is expected, not shrinkage), so the
+    guard is relative to the previous snapshot and only a collapse
+    is rejected:
+
+    - 0 entries: always suspicious (an empty snapshot would make the
+      next poll swallow everything as already-known).
+    - Fewer than half the previous snapshot, when the previous
+      snapshot had at least 20 entries.
+
+    A rejected poll records nothing and keeps the last good snapshot,
+    so the next healthy poll diffs against it and catches up.
+    """
+    if current_count <= 0:
+        return "yt-dlp returned 0 history entries"
+    previous_count = len(previous_ids or [])
+    if previous_count >= 20 and current_count * 2 < previous_count:
+        return (f"yt-dlp returned {current_count} history entries, "
+                f"less than half of the previous snapshot ({previous_count})")
+    return None
+
+
 def has_snapshot_overlap(previous_ids: list[str] | None, current: list[Clip]) -> bool:
     """True if any current clip was in the previous snapshot."""
     if not previous_ids:

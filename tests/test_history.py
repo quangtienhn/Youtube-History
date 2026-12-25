@@ -13,6 +13,7 @@ from app.history import (
     looks_like_auth_failure,
     parse_ytdlp_history,
     snapshot_debug,
+    suspicious_snapshot,
 )
 
 SAMPLE = {
@@ -176,6 +177,30 @@ class SnapshotDebugTest(unittest.TestCase):
         debug = snapshot_debug(None, current, [], "t")
         self.assertEqual(len(debug["head"]), 15)
         self.assertEqual(debug["entries"], 30)
+
+
+class SuspiciousSnapshotTest(unittest.TestCase):
+    def test_zero_entries_always_suspicious(self):
+        self.assertIsNotNone(suspicious_snapshot(None, 0))
+        self.assertIsNotNone(suspicious_snapshot([], 0))
+        self.assertIsNotNone(suspicious_snapshot([f"v{i}" for i in range(49)], 0))
+
+    def test_drastic_shrink_suspicious(self):
+        previous = [f"v{i}" for i in range(49)]  # depth 50 install
+        self.assertIsNotNone(suspicious_snapshot(previous, 24))
+        self.assertIsNotNone(suspicious_snapshot(previous, 10))
+
+    def test_normal_shrink_and_growth_ok(self):
+        previous = [f"v{i}" for i in range(49)]
+        self.assertIsNone(suspicious_snapshot(previous, 49))
+        self.assertIsNone(suspicious_snapshot(previous, 25))  # >= half
+        self.assertIsNone(suspicious_snapshot(previous, 30))
+        self.assertIsNone(suspicious_snapshot(previous, 200))
+
+    def test_small_previous_snapshot_not_guarded_by_ratio(self):
+        self.assertIsNone(suspicious_snapshot([f"v{i}" for i in range(19)], 2))
+        self.assertIsNone(suspicious_snapshot(None, 5))
+        self.assertIsNone(suspicious_snapshot([], 5))
 
 
 class AuthFailureTest(unittest.TestCase):

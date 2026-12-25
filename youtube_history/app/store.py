@@ -218,6 +218,18 @@ class Store:
             ).fetchone()
         return dict(row) if row else None
 
+    def recent_polls(self, limit: int = 10) -> list[dict]:
+        """Newest-first poll history, so a shrinking/poisoned feed
+        (entries_count collapsing, suspicious_entries rows) is
+        visible in the panel instead of silently swallowing clips."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT started_at,finished_at,status,detail,entries_count,new_events"
+                " FROM polls ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def today_count(self) -> int:
         return len(self.clips_for_date(self.now().strftime("%Y-%m-%d")))
 

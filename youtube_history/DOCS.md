@@ -140,6 +140,29 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
+### Chống nhiễm snapshot + lịch sử poll (0.5.9)
+
+Lượt poll mà yt-dlp trả 0 mục, hoặc ít hơn một nửa snapshot trước
+(khi snapshot trước từ 20 mục), bị từ chối với trạng thái
+`suspicious_entries`: không ghi clip, không đè snapshot tốt cuối
+cùng, không đổi trạng thái phiên. Lượt poll tốt tiếp theo so với
+snapshot tốt đó nên clip xem trong lúc feed hỏng vẫn được bù.
+Snapshot rỗng trên đĩa được coi là chưa có mốc kèm cảnh báo log.
+Mục **Lịch sử poll (10 lượt gần nhất)** trong panel hiện giờ,
+trạng thái, số mục, clip mới và chi tiết từng lượt
+(`/api/status` có `poll_history`), để lượt feed co hẹp/nhiễm
+nhìn thấy được thay vì nuốt clip lặng lẽ.
+
+Bối cảnh trung thực: clip mới đã kiểm chứng ghi đúng trên máy
+thật 2026-12-25 15:19 (2 clip mới, 49 mục với `history_depth`
+50 — 49 là bình thường ở depth này, không phải co hẹp). Đợt clip
+xem gần đây bị “đã biết” mà chưa từng ghi trước đó chưa rõ
+nguyên nhân; guard này đóng đường khả thi nhất (một lượt feed
+rỗng/cụt đè snapshot). Lưu ý depth 50: xem lại clip trong 50 mục
+gần nhất không đếm thêm, mở hơn 50 clip giữa hai lượt poll có
+thể sót, nhất là khung poll 150 phút — muốn chắc hơn thì tăng
+`history_depth` hoặc rút ngắn khung poll giờ trẻ xem.
+
 ### Chẩn đoán snapshot poll (0.5.8)
 
 Mục **Lịch sử yt-dlp lần poll cuối (15 mục đầu)** trong panel hiện
@@ -367,6 +390,32 @@ backfilled gradually for older clips still missing a channel (up to
   more; old statistics remain.
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
+
+### Snapshot-poisoning guard + poll history (0.5.9)
+
+A poll where yt-dlp returns 0 entries, or fewer than half the
+previous snapshot (when that snapshot had at least 20 entries),
+is rejected as `suspicious_entries`: nothing recorded, the last
+good snapshot is not overwritten, session state unchanged. The
+next healthy poll diffs against that good snapshot, so clips
+watched while the feed was broken are caught up. An empty
+snapshot on disk is treated as no baseline with a log warning.
+The panel section **Poll history (last 10 polls)** shows time,
+status, entries, new clips and detail per poll (`/api/status`
+gains `poll_history`), so a shrinking/poisoned feed is visible
+instead of silently swallowing clips.
+
+Honest context: new-clip recording is verified on the real
+install 2026-12-25 15:19 (2 new clips, 49 entries at
+`history_depth` 50 — 49 is normal at that depth, not
+shrinkage). The earlier batch of recently watched clips that
+were “known” without ever being recorded has no proven cause;
+this guard closes the most plausible path (one empty/truncated
+feed overwriting the snapshot). Note on depth 50: rewatches
+within the last 50 entries are not counted again, and opening
+more than 50 clips between polls can be missed, especially in
+a 150-minute poll frame — raise `history_depth` or shorten the
+frame during children's viewing hours for more margin.
 
 ### Poll snapshot diagnostics (0.5.8)
 

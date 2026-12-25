@@ -52,6 +52,15 @@
   </table>
 </div>
 
+<div class="card" id="pollHistoryCard">
+  <h2 data-i18n="pollHistoryHeading"></h2>
+  <p class="muted" data-i18n="pollHistoryNote"></p>
+  <table>
+    <thead><tr><th data-i18n="colPollTime"></th><th data-i18n="colPollStatus"></th><th data-i18n="colPollEntries"></th><th data-i18n="colPollNew"></th><th data-i18n="colPollDetail"></th></tr></thead>
+    <tbody id="pollHistoryRows"></tbody>
+  </table>
+</div>
+
 <div class="card" id="loginCard" style="display:none">
   <h2 data-i18n="loginHeading"></h2>
   <p class="muted" data-i18n="loginNote"></p>
@@ -151,6 +160,15 @@ const STRINGS = {
     classBelow: 'lạ dưới mốc — bị loại',
     classBaseline: 'mốc đầu tiên',
     classNoOverlap: 'không trùng — đặt lại mốc',
+    pollSuspicious: 'Poll bị từ chối để bảo vệ snapshot: {detail}. Lượt poll tốt tiếp theo sẽ bù.',
+    pollHistoryHeading: 'Lịch sử poll (10 lượt gần nhất)',
+    pollHistoryNote: 'Số mục yt-dlp trả về mỗi lượt poll. Lượt nào trả 0 mục hoặc ít hơn một nửa snapshot trước (khi snapshot trước từ 20 mục) sẽ bị từ chối (suspicious_entries): không ghi clip, không đè snapshot, để clip không bị nuốt mất.',
+    pollHistoryEmpty: 'Chưa có lượt poll nào.',
+    colPollTime: 'Giờ poll',
+    colPollStatus: 'Trạng thái',
+    colPollEntries: 'Số mục',
+    colPollNew: 'Clip mới',
+    colPollDetail: 'Chi tiết',
   },
   en: {
     locale: 'en-GB',
@@ -227,6 +245,15 @@ const STRINGS = {
     classBelow: 'unknown below boundary — dropped',
     classBaseline: 'baseline',
     classNoOverlap: 'no overlap — baseline reset',
+    pollSuspicious: 'Poll rejected to protect the snapshot: {detail}. The next healthy poll will catch up.',
+    pollHistoryHeading: 'Poll history (last 10 polls)',
+    pollHistoryNote: 'Entries yt-dlp returned per poll. A poll returning 0 entries, or fewer than half the previous snapshot (when that snapshot had at least 20 entries), is rejected (suspicious_entries): nothing recorded, snapshot not overwritten, so clips are not swallowed.',
+    pollHistoryEmpty: 'No polls yet.',
+    colPollTime: 'Poll time',
+    colPollStatus: 'Status',
+    colPollEntries: 'Entries',
+    colPollNew: 'New clips',
+    colPollDetail: 'Detail',
   },
 };
 
@@ -261,6 +288,8 @@ function formatPollResult(res) {
     if (res.alerts > 0) s += t('pollAlerts', {count: res.alerts});
     return s + '.';
   }
+  if (res.status === 'suspicious_entries')
+    return t('pollSuspicious', {detail: res.detail || ''});
   if (res.status === 'need_login')
     return t('pollNeedLogin', {detail: res.detail || t('pollNeedLoginDefault')});
   if (res.status === 'busy') return t('pollBusy');
@@ -293,6 +322,7 @@ function applyLanguage() {
   renderMyActivity();
   renderStatus();
   renderSnapshot();
+  renderPollHistory();
   renderClips();
 }
 
@@ -354,6 +384,30 @@ function renderSnapshot() {
   }
 }
 
+function renderPollHistory() {
+  const tbody = $('pollHistoryRows');
+  tbody.innerHTML = '';
+  const rows = (lastStatus && lastStatus.poll_history) || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted"></td></tr>';
+    tbody.querySelector('td').textContent = t('pollHistoryEmpty');
+    return;
+  }
+  for (const p of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td></td><td></td><td></td><td class="muted"></td>';
+    tr.children[0].textContent = new Date(p.started_at)
+      .toLocaleString(t('locale'), {day:'2-digit', month:'2-digit',
+        hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    tr.children[1].textContent = p.status;
+    if (p.status === 'suspicious_entries') tr.children[1].className = 'bad';
+    tr.children[2].textContent = p.entries_count;
+    tr.children[3].textContent = p.new_events;
+    tr.children[4].textContent = p.detail || '';
+    tbody.appendChild(tr);
+  }
+}
+
 async function refreshStatus() {
   const r = await fetch('api/status');
   const s = await r.json();
@@ -361,6 +415,7 @@ async function refreshStatus() {
   today = s.today;
   renderStatus();
   renderSnapshot();
+  renderPollHistory();
   if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
   if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
 }
