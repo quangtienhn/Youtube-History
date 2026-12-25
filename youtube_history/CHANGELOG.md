@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.5.4 (thử nghiệm / experimental)
+
+- **My Activity: YouTube-trước + đóng trình duyệt êm + chẩn đoán
+  sâu.** Headed một mình không sửa được trang chào: trên máy thật
+  (2026-12-25) trích xuất headed vào thẳng My Activity vẫn rơi vào
+  "Welcome to My Activity" (0 link, 270 ký tự, 4,8 giây), và cookie
+  poll chết sau các lần chạy trích xuất. Hai khác biệt so với luồng
+  thủ công đã hiện danh sách: màn hình đăng nhập mở YouTube history
+  trước rồi người dùng mới vào My Activity trong cùng phiên; và mọi
+  chế độ trình duyệt trước đây kết thúc bằng terminate, có thể không
+  ghi kịp profile/cookie xuống đĩa. Nay trích xuất mở YouTube
+  history trước, chờ ~4 giây, ghi lại trang đáp, rồi mới vào My
+  Activity; trang YouTube-trước là trang đăng nhập thì báo
+  `session_dead` riêng và không mở My Activity. Mọi chế độ
+  (đăng nhập/làm mới cookie/trích xuất) đóng êm bằng CDP
+  `Browser.close` có giới hạn thời gian, thất bại mới terminate.
+  Dòng chẩn đoán thêm: trang YouTube-trước, số cookie theo domain
+  (chỉ đếm, không giá trị), User-Agent, `navigator.webdriver`, chữ
+  đầu trang khi không có danh sách. Giới hạn bảo vệ phiên giữ
+  nguyên. / **My Activity: YouTube-first navigation, graceful
+  browser shutdown, deeper debug.** Headed alone did not fix the
+  welcome shell: on the real machine (2026-12-25) headed extraction
+  navigating straight to My Activity still landed on "Welcome to
+  My Activity" (0 links, 270 chars, 4.8s), and poll cookies died
+  after extraction runs. Two differences from the manual flow that
+  renders the list: the login browser opens YouTube history first
+  and the user navigates to My Activity within the live session;
+  and every browser mode used to end via terminate, which may not
+  flush profile/cookies. Extraction now opens YouTube history
+  first, waits ~4s, records the landing, then navigates to My
+  Activity; a login-page landing reports `session_dead` distinctly
+  and My Activity is not opened. Every mode (login/cookie
+  refresh/extraction) shuts down gracefully via bounded CDP
+  `Browser.close`, terminating only on failure. Debug line adds:
+  YouTube-first landing, cookie counts by domain (counts only,
+  never values), user agent, `navigator.webdriver`, page-text start
+  when no list rendered. Session-protection limits unchanged.
+
 ## 0.5.3 (thử nghiệm / experimental)
 
 - **Trích xuất My Activity chạy headed trên Xvfb thay vì headless.**

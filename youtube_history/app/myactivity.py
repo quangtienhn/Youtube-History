@@ -17,12 +17,16 @@ Gentleness rules (the login session is the add-on's lifeline):
   never interact with it.
 - Runs through BrowserManager's state machine, so it can never
   overlap the headed login browser or headless cookie refresh.
-- Runs headed on a private Xvfb display (no VNC): verified
-  2026-12-25 that Google serves the "Welcome to My Activity" shell
-  to headless Chromium even with a valid signed-in profile (0
-  links, 270 chars, 3.8s), while the headed login browser with the
-  same profile renders the full activity list. No UA
-  spoofing/stealth; the proven headed mode only.
+- Runs headed on a private Xvfb display (no VNC), YouTube history
+  FIRST, then My Activity in the same live session — mirroring the
+  manual login flow. Verified 2026-12-25: headless extraction got
+  the "Welcome to My Activity" shell (0 links, 270 chars), headed
+  extraction navigating straight to My Activity STILL got the
+  shell, while the headed login browser (YouTube first, user
+  navigates to My Activity afterwards) renders the full list.
+  Exported poll cookies also died after extraction runs, so
+  shutdown is graceful (CDP Browser.close) to flush the profile.
+  No UA spoofing/stealth.
 
 DOM structure verified on the user's real logged-in page
 (2026-12-25): rows are [role=listitem] cards in one flat list;
@@ -31,11 +35,13 @@ each watch card has a title anchor and a thumbnail/play anchor
 with the same watch href, an optional channel anchor, and a
 "HH:MM •" time before a Details button. Window scroll does NOT
 append rows; an explicit "Tải thêm"/"Load more" button loads the
-next batch of ~100 listitems. Headless runs landed on the
-"Welcome to My Activity" shell at myactivity.google.com/ (0 rows)
-even after the user signed in headed and saw the full list there,
-so extraction now runs headed on Xvfb; the shell state is still
-detected explicitly as `not_signed_in` instead of "OK: 0 rows".
+next batch of ~100 listitems. Direct navigation to My Activity
+(headless AND headed) landed on the "Welcome to My Activity"
+shell at myactivity.google.com/ (0 rows) even after the user
+signed in headed and saw the full list there; the shell state is
+detected explicitly as `not_signed_in` instead of "OK: 0 rows",
+and a dead profile session (YouTube-first landing on a login
+page) as `session_dead`.
 """
 from __future__ import annotations
 
@@ -48,7 +54,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
 from urllib.parse import parse_qs, urlparse
 
-from .browser import BrowserBusy, BrowserManager
+from .browser import HISTORY_URL, BrowserBusy, BrowserManager
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +68,11 @@ COOLDOWN_S = 600.0
 _CONTENT_WAIT_S = 15.0  # poll DOM until listitems appear (bounded)
 _CONTENT_POLL_S = 1.0
 _LOAD_MORE_WAIT_S = 10.0  # wait for listitem count to grow after a click
+# YouTube-first warmup: mirror the manual flow (login browser opens
+# YouTube history, user navigates to My Activity in the live
+# session) so SSO/cookie rotation settles before My Activity.
+WARMUP_URL = HISTORY_URL
+WARMUP_SETTLE_S = 4.0
 
 
 # ----------------------------------------------------------------------
@@ -385,11 +396,42 @@ def sanitize_url(url: str) -> str:
     return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"[:160]
 
 
+def cookie_domain_counts(cookies) -> dict:
+    """Cookie counts by domain suffix. Names/domains only — values
+    are never read into debug output."""
+    counts = {"google.com": 0, "youtube.com": 0, "other": 0, "total": 0}
+    for cookie in cookies or []:
+        if not isinstance(cookie, dict):
+            continue
+        domain = str(cookie.get("domain", "")).lower().lstrip(".")
+        counts["total"] += 1
+        if domain == "google.com" or domain.endswith(".google.com"):
+            counts["google.com"] += 1
+        elif domain == "youtube.com" or domain.endswith(".youtube.com"):
+            counts["youtube.com"] += 1
+        else:
+            counts["other"] += 1
+    return counts
+
+
 def build_debug(payload: dict, dropped: dict,
-                load_more_clicks: int = 0) -> dict:
-    """Compact, token-free diagnostics for the panel debug line."""
+                load_more_clicks: int = 0,
+                extra: dict | None = None) -> dict:
+    """Compact, token-free diagnostics for the panel debug line.
+
+    `extra` carries warmup landing + cookie-domain counts gathered
+    during extraction. The page-text snippet is only included when
+    no activity list rendered (welcome shell chrome), never with
+    real rows."""
     payload = payload or {}
+    extra = extra or {}
     headings = payload.get("headings") or []
+    welcome = detect_welcome_shell(
+        str(payload.get("url", "")), str(payload.get("title", "")), payload)
+    snippet = ""
+    if welcome or int(payload.get("listitem_count") or 0) == 0:
+        snippet = " ".join(str(payload.get("text_snippet", "")).split())[:200]
+    warmup = extra.get("warmup") or {}
     return {
         "url": sanitize_url(str(payload.get("url", ""))),
         "page_title": str(payload.get("title", ""))[:80],
@@ -397,13 +439,21 @@ def build_debug(payload: dict, dropped: dict,
         "watch_links": int(payload.get("watch_links") or 0),
         "listitem_count": int(payload.get("listitem_count") or 0),
         "load_more_clicks": int(load_more_clicks),
-        "welcome_shell": detect_welcome_shell(
-            str(payload.get("url", "")), str(payload.get("title", "")), payload),
+        "welcome_shell": welcome,
         "heading_count": int(payload.get("heading_count") or len(headings)),
         "headings": [str(h)[:60] for h in headings[:5]],
         "body_text_length": int(payload.get("body_text_length") or 0),
         "consent_present": bool(payload.get("consent_present")),
         "dropped": {r: int(dropped.get(r, 0)) for r in DROP_REASONS},
+        "warmup_url": sanitize_url(str(warmup.get("url", ""))),
+        "warmup_title": str(warmup.get("title", ""))[:80],
+        "cookie_counts": {
+            k: int((extra.get("cookie_counts") or {}).get(k, 0))
+            for k in ("google.com", "youtube.com", "other", "total")
+        },
+        "user_agent": str(payload.get("user_agent", ""))[:160],
+        "webdriver": bool(payload.get("webdriver")),
+        "text_snippet": snippet,
     }
 
 
@@ -517,6 +567,11 @@ JSON.stringify((() => {
     has_password: !!document.querySelector('input[type="password"]'),
     has_captcha: !!document.querySelector(
       'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
+    user_agent: navigator.userAgent || '',
+    webdriver: !!navigator.webdriver,
+    text_snippet: document.body
+      ? (document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+      : '',
   };
 })())
 """
@@ -597,6 +652,9 @@ JSON.stringify((() => {
     headings: headings.slice(0, 5),
     body_text_length: bodyText.length,
     consent_present: consentPresent,
+    user_agent: navigator.userAgent || '',
+    webdriver: !!navigator.webdriver,
+    text_snippet: bodyText.replace(/\s+/g, ' ').trim().slice(0, 200),
     rows: rows.slice(0, 1000),
   };
 })())
@@ -655,7 +713,7 @@ class MyActivityExtractor:
         try:
             result = await asyncio.wait_for(
                 self.browser.with_headed_page(
-                    MYACTIVITY_URL, lambda call: self._extract(call, today, cutoff)
+                    WARMUP_URL, lambda call: self._extract(call, today, cutoff)
                 ),
                 timeout=OVERALL_TIMEOUT_S,
             )
@@ -712,17 +770,72 @@ class MyActivityExtractor:
                 return True
         return False
 
-    async def _extract(self, call, today: date, cutoff: datetime) -> dict:
-        probe = await self._wait_for_content(call)
-        dropped = {reason: 0 for reason in DROP_REASONS}
+
+    async def _cookie_counts(self, call) -> dict:
+        """Cookie counts by domain suffix (names/domains only,
+        values never leave the browser). Debug only; {} on failure."""
+        try:
+            await call("Network.enable")
+            try:
+                result = await call("Network.getAllCookies")
+            except RuntimeError:
+                result = await call("Storage.getCookies")
+            return cookie_domain_counts(result.get("cookies", []))
+        except Exception:  # noqa: BLE001 - diagnostic only
+            return {}
+
+    async def _warmup(self, call) -> tuple[dict, dict]:
+        """YouTube history first (already navigated by the browser
+        manager), settle, probe landing, then navigate to My
+        Activity in the same live session — mirroring the manual
+        flow that renders the list. Returns (warmup_probe, extra).
+        If the YouTube landing is a login page, the caller aborts
+        with session_dead and My Activity is never opened."""
+        await asyncio.sleep(WARMUP_SETTLE_S)
+        probe = json.loads(await _evaluate(call, _PROBE_JS) or "{}")
+        extra = {
+            "warmup": {"url": probe.get("url", ""),
+                       "title": probe.get("title", "")},
+            "cookie_counts": await self._cookie_counts(call),
+        }
         if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
-            return self._challenge_result(probe, dropped, 0)
+            return probe, extra
+        await call("Page.navigate", {"url": MYACTIVITY_URL})
+        return probe, extra
+
+    async def _extract(self, call, today: date, cutoff: datetime) -> dict:
+        dropped = {reason: 0 for reason in DROP_REASONS}
+        warmup_probe, extra = await self._warmup(call)
+        if detect_challenge(warmup_probe.get("url", ""),
+                            warmup_probe.get("title", ""), warmup_probe):
+            return {
+                "status": "session_dead",
+                "detail": (
+                    "Phiên trong profile Chromium đã chết: mở YouTube "
+                    "history trước (như luồng thủ công) mà vẫn rơi vào "
+                    "trang đăng nhập, nên không mở My Activity. Hãy "
+                    "đăng nhập lại qua màn hình đăng nhập, bấm Xong, "
+                    "poll OK rồi chạy lại trích xuất. / The profile "
+                    "session is dead: the YouTube-first landing was a "
+                    "login page, so My Activity was not opened. Log in "
+                    "again via the login screen, click Done, confirm "
+                    "polling works, then run extraction again."
+                ),
+                "rows_count": 0, "sample": [], "load_more_clicks": 0,
+                "scroll_steps": 0,
+                "debug": build_debug(warmup_probe, dropped, 0, extra),
+            }
+        probe = await self._wait_for_content(call)
+        if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
+            return self._challenge_result(probe, dropped, 0, extra)
         if detect_welcome_shell(probe.get("url", ""), probe.get("title", ""), probe):
             return {
                 "status": "not_signed_in",
                 "detail": (
-                    "Trích xuất đã chạy headed nhưng vẫn rơi vào trang chào "
-                    "'Welcome to My Activity', chưa đọc được lượt xem nào. "
+                    "Trích xuất đã chạy headed, mở YouTube history trước "
+                    "rồi mới vào My Activity, nhưng vẫn rơi vào trang "
+                    "chào 'Welcome to My Activity', chưa đọc được lượt "
+                    "xem nào. "
                     "Hãy mở màn hình đăng nhập, vào "
                     "myactivity.google.com/product/youtube kiểm tra danh "
                     "sách hoạt động có hiện không, đăng nhập/xác nhận nếu "
@@ -736,11 +849,12 @@ class MyActivityExtractor:
                     "activity list, sign in/acknowledge if asked, then "
                     "run again; if the list shows there but extraction "
                     "still reports this, screenshot the result with its "
-                    "debug line."
+                    "full debug line (YouTube-first landing, cookie "
+                    "counts, user agent)."
                 ),
                 "rows_count": 0, "sample": [], "load_more_clicks": 0,
                 "scroll_steps": 0,
-                "debug": build_debug(probe, dropped),
+                "debug": build_debug(probe, dropped, 0, extra),
             }
         rows: list[WatchRow] = []
         payload: dict = {}
@@ -748,7 +862,7 @@ class MyActivityExtractor:
         while True:
             payload = json.loads(await _evaluate(call, _EXTRACT_JS) or "{}")
             if detect_challenge(payload.get("url", ""), payload.get("title", ""), payload):
-                return self._challenge_result(payload, dropped, clicks)
+                return self._challenge_result(payload, dropped, clicks, extra)
             # DOM accumulates batches, so re-analyzing the latest
             # payload covers every row loaded so far (dedupe inside).
             rows, dropped = analyze_raw(payload.get("rows", []), today, cutoff)
@@ -783,11 +897,12 @@ class MyActivityExtractor:
                 }
                 for r in kept[:5]
             ],
-            "debug": build_debug(payload, dropped, clicks),
+            "debug": build_debug(payload, dropped, clicks, extra),
         }
 
     @staticmethod
-    def _challenge_result(payload: dict, dropped: dict, clicks: int) -> dict:
+    def _challenge_result(payload: dict, dropped: dict, clicks: int,
+                          extra: dict | None = None) -> dict:
         return {
             "status": "challenge_detected",
             "detail": (
@@ -797,5 +912,5 @@ class MyActivityExtractor:
             ),
             "rows_count": 0, "sample": [], "load_more_clicks": clicks,
             "scroll_steps": clicks,
-            "debug": build_debug(payload, dropped, clicks),
+            "debug": build_debug(payload, dropped, clicks, extra),
         }

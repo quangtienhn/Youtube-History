@@ -1,4 +1,6 @@
-"""Tests for the experimental My Activity extraction spike (pure parts)."""
+"""Tests for the experimental My Activity extraction spike."""
+import asyncio
+import json
 import sys
 import unittest
 from datetime import date, datetime, time as dtime
@@ -7,7 +9,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "youtube_history"))
 
 from app.myactivity import (  # noqa: E402
+    MYACTIVITY_URL,
+    WARMUP_URL,
     Cooldown,
+    MyActivityExtractor,
+    cookie_domain_counts,
     analyze_raw,
     build_debug,
     clean_title,
@@ -439,6 +445,129 @@ class LoadMoreLogicTest(unittest.TestCase):
         self.assertFalse(should_load_more(None, self.CUTOFF, 0, True, 0))
         self.assertFalse(should_load_more(
             datetime(2026, 12, 25, 8, 0), self.CUTOFF, 0, True, 500))
+
+
+class CookieCountsTest(unittest.TestCase):
+    def test_counts_by_suffix_and_never_values(self):
+        cookies = [
+            {"name": "SID", "domain": ".google.com", "value": "SECRET1"},
+            {"name": "HSID", "domain": "accounts.google.com", "value": "SECRET2"},
+            {"name": "VISITOR", "domain": ".youtube.com", "value": "SECRET3"},
+            {"name": "x", "domain": ".doubleclick.net", "value": "SECRET4"},
+            "junk",
+        ]
+        counts = cookie_domain_counts(cookies)
+        self.assertEqual(counts, {"google.com": 2, "youtube.com": 1,
+                                  "other": 1, "total": 4})
+        self.assertNotIn("SECRET", json.dumps(counts))
+
+
+class DebugExtrasTest(unittest.TestCase):
+    def test_warmup_cookies_ua_and_snippet_on_shell(self):
+        payload = {
+            "url": "https://myactivity.google.com/",
+            "title": "Welcome to My Activity",
+            "listitem_count": 0, "watch_links": 0,
+            "user_agent": "Mozilla/5.0 HeadlessChrome/120",
+            "webdriver": True,
+            "text_snippet": "Welcome to My Activity Sign in " + "x" * 300,
+        }
+        extra = {
+            "warmup": {"url": "https://www.youtube.com/feed/history?x=tok",
+                       "title": "Lịch sử xem"},
+            "cookie_counts": {"google.com": 5, "youtube.com": 9,
+                              "other": 1, "total": 15},
+        }
+        debug = build_debug(payload, {}, 0, extra)
+        self.assertEqual(debug["warmup_url"],
+                         "https://www.youtube.com/feed/history")
+        self.assertEqual(debug["cookie_counts"]["youtube.com"], 9)
+        self.assertIn("HeadlessChrome", debug["user_agent"])
+        self.assertTrue(debug["webdriver"])
+        self.assertLessEqual(len(debug["text_snippet"]), 200)
+
+    def test_snippet_suppressed_when_rows_rendered(self):
+        payload = {
+            "url": "https://myactivity.google.com/product/youtube",
+            "title": "Nhật ký", "listitem_count": 100, "watch_links": 193,
+            "text_snippet": "Đã xem clip riêng tư",
+        }
+        self.assertEqual(build_debug(payload, {})["text_snippet"], "")
+
+
+class _FakeCall:
+    """CDP call stub: warmup probe, cookies, then welcome probe."""
+
+    def __init__(self, warmup_url, warmup_title):
+        self.navigated = []
+        self.warmup_url = warmup_url
+        self.warmup_title = warmup_title
+        self.evaluates = 0
+
+    async def __call__(self, method, params=None):
+        params = params or {}
+        if method == "Page.navigate":
+            self.navigated.append(params["url"])
+            return {}
+        if method == "Network.enable":
+            return {}
+        if method == "Network.getAllCookies":
+            return {"cookies": [
+                {"name": "SID", "domain": ".google.com", "value": "SECRET"},
+                {"name": "V", "domain": ".youtube.com", "value": "SECRET"},
+            ]}
+        if method == "Runtime.evaluate":
+            self.evaluates += 1
+            if self.evaluates == 1:  # warmup probe
+                payload = {"url": self.warmup_url, "title": self.warmup_title,
+                           "listitem_count": 0, "watch_links": 0,
+                           "has_password": "accounts.google.com" in self.warmup_url,
+                           "has_captcha": False}
+            else:  # My Activity probe: welcome shell
+                payload = {"url": "https://myactivity.google.com/",
+                           "title": "Welcome to My Activity",
+                           "listitem_count": 0, "watch_links": 0,
+                           "has_password": False, "has_captcha": False,
+                           "text_snippet": "Welcome to My Activity"}
+            return {"result": {"value": json.dumps(payload)}}
+        return {}
+
+
+def _run_extract(call):
+    extractor = MyActivityExtractor(browser=None, now_fn=None)
+    orig_sleep = asyncio.sleep
+
+    async def fast_sleep(_seconds):
+        await orig_sleep(0)
+
+    asyncio.sleep = fast_sleep
+    try:
+        return asyncio.run(extractor._extract(
+            call, TODAY, datetime(2026, 12, 24)))
+    finally:
+        asyncio.sleep = orig_sleep
+
+
+class NavigationSequenceTest(unittest.TestCase):
+    def test_youtube_first_then_myactivity(self):
+        self.assertEqual(WARMUP_URL, "https://www.youtube.com/feed/history")
+        call = _FakeCall(WARMUP_URL, "Lịch sử xem - YouTube")
+        result = _run_extract(call)
+        self.assertEqual(call.navigated, [MYACTIVITY_URL])
+        self.assertEqual(result["status"], "not_signed_in")
+        debug = result["debug"]
+        self.assertEqual(debug["warmup_url"], WARMUP_URL)
+        self.assertEqual(debug["cookie_counts"]["google.com"], 1)
+        self.assertNotIn("SECRET", json.dumps(result))
+
+    def test_dead_session_aborts_before_myactivity(self):
+        call = _FakeCall(
+            "https://accounts.google.com/v3/signin/identifier",
+            "Đăng nhập - Tài khoản Google")
+        result = _run_extract(call)
+        self.assertEqual(result["status"], "session_dead")
+        self.assertEqual(call.navigated, [])  # My Activity never opened
+        self.assertIn("accounts.google.com", result["debug"]["warmup_url"])
 
 
 if __name__ == "__main__":
