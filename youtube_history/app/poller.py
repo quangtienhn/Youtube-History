@@ -24,6 +24,7 @@ from .history import (
     looks_like_auth_failure,
     parse_oembed_channel,
     parse_ytdlp_history,
+    snapshot_debug,
 )
 from .keywords import match_keyword
 from .notify import alert_sensitive_clip, notify_need_login
@@ -251,6 +252,13 @@ class Poller:
         await self._enrich_channels(new_clips)
         recorded = self.store.record_events(new_clips, seen_at)
         alerts = await self._alert_sensitive(new_clips, seen_at)
+        # Diagnostics only: what yt-dlp returned and how the head of
+        # the history was classified. No recording-logic change.
+        debug = snapshot_debug(
+            previous_ids, clips, new_clips, seen_at.isoformat(),
+            channels=self.store.channels_for([c.video_id for c in clips[:15]]),
+        )
+        self.store.save_snapshot_debug(debug)
         self.store.save_snapshot(clips, seen_at)
         self.store.set_state("session_state", STATE_OK)
         self.store.set_state("session_detail", "")
@@ -277,8 +285,11 @@ class Poller:
             started, "ok", detail,
             entries=len(clips), new_events=recorded,
         )
-        log.info("Poll ok: %d history entries, %d new events, %d alerts%s",
+        log.info("Poll ok: %d history entries, %d new events, %d alerts, "
+                 "top video_id=%s, boundary_position=%s%s",
                  len(clips), recorded, alerts,
+                 clips[0].video_id if clips else "-",
+                 debug["boundary_position"],
                  " (baseline)" if baseline else " (baseline reset)" if baseline_reset else "")
         self.last_result = {
             "status": "ok",
@@ -288,6 +299,7 @@ class Poller:
             "baseline": baseline or baseline_reset,
             "baseline_reset": baseline_reset,
             "at": seen_at.isoformat(),
+            "snapshot_debug": debug,
         }
         return self.last_result
 

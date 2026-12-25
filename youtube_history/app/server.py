@@ -70,6 +70,7 @@ async def api_status(request: web.Request) -> web.Response:
             "last_poll_at": store.get_state("last_poll_at", ""),
             "last_poll": store.last_poll(),
             "last_result": poller.last_result,
+            "last_snapshot_debug": store.get_snapshot_debug(),
             "today": store.now().strftime("%Y-%m-%d"),
             "today_count": store.today_count(),
             "poll_minutes": cfg.poll_minutes,

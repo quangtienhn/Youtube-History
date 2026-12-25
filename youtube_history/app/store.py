@@ -141,6 +141,36 @@ class Store:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def channels_for(self, video_ids: list[str]) -> dict[str, str]:
+        """Known channel names for video ids, from recorded events."""
+        if not video_ids:
+            return {}
+        placeholders = ",".join("?" * len(video_ids))
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT video_id, channel FROM events"
+                f" WHERE channel<>'' AND video_id IN ({placeholders})"
+                " ORDER BY id",
+                video_ids,
+            ).fetchall()
+        return {row["video_id"]: row["channel"] for row in rows}
+
+    # ---- last poll snapshot diagnostics --------------------------------
+    # Stored as JSON in the state table so the panel can show what
+    # yt-dlp actually returned on the last poll, across restarts.
+    def save_snapshot_debug(self, debug: dict) -> None:
+        self.set_state("last_snapshot_debug", json.dumps(debug, ensure_ascii=False))
+
+    def get_snapshot_debug(self) -> dict | None:
+        raw = self.get_state("last_snapshot_debug", "")
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+
     def update_channel(self, video_id: str, channel: str) -> int:
         """Fill channel for all events of a video that lack one."""
         if not channel:

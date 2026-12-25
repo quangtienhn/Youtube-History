@@ -53,6 +53,12 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
+- **Chẩn đoán (0.5.8):** panel có mục **Lịch sử yt-dlp lần poll
+  cuối (15 mục đầu)** — đúng thứ yt-dlp trả về kèm phân loại
+  từng clip (mới/đã biết/lạ dưới mốc), để đối chiếu khi poll OK
+  mà clip xem gần đây không vào thống kê. Không đổi logic ghi
+  nhận; My Activity tạm dừng.
+
 - **Thử nghiệm (0.5.7):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
   trên màn hình ảo Xvfb, tiêm cookie đã xuất (`cookies.txt` —
@@ -202,6 +208,13 @@ from **Local apps**.
 - `backup_exclude` keeps the profile, cookies and snapshots out of HA
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
+
+- **Diagnostics (0.5.8):** the panel shows **yt-dlp history at
+  last poll (first 15 entries)** — exactly what yt-dlp returned
+  with per-clip classification (new/known/unknown below
+  boundary), for checking why a poll can be OK while recent
+  watches never reach the statistics. No recording-logic
+  change; My Activity work is paused.
 
 - **Experimental (0.5.7):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it runs

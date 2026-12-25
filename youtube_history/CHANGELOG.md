@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.8 (chẩn đoán / diagnostics)
+
+- **Chẩn đoán snapshot poll.** Poll báo OK nhưng vài clip xem gần
+  đây không vào thống kê (kiểm chứng 2026-12-25: clip xem 14:13,
+  poll 14:42/14:57/15:04 đều OK, vẫn 9 clip, mới nhất ghi nhận
+  12:56) mà chưa rõ yt-dlp không trả clip, luật mốc loại clip,
+  hay đó là lượt xem lại đã có trong snapshot. Panel nay có mục
+  **Lịch sử yt-dlp lần poll cuối (15 mục đầu)**: đúng thứ yt-dlp
+  trả về, mới nhất trước, kèm tổng số mục, số clip mới, vị trí
+  mốc sâu nhất và phân loại từng clip (mới — đã ghi / đã biết /
+  lạ dưới mốc — bị loại / mốc đầu tiên / không trùng). Dữ liệu
+  lưu trong SQLite nên qua restart vẫn còn; `/api/status` thêm
+  `last_snapshot_debug`; log mỗi poll thêm `top video_id` và vị
+  trí mốc. Chỉ chẩn đoán, **không đổi logic ghi nhận**; việc My
+  Activity tạm dừng. / **Poll snapshot diagnostics.** Polls
+  report OK yet some recently watched clips never reach the
+  statistics (verified 2026-12-25: clip watched 14:13, polls at
+  14:42/14:57/15:04 all OK, still 9 clips, latest recorded
+  12:56), with no evidence whether yt-dlp omits them, the
+  boundary rule drops them, or they are rewatches already in
+  the snapshot. The panel now shows **yt-dlp history at last
+  poll (first 15 entries)**: exactly what yt-dlp returned,
+  newest first, with total entries, new count, deepest-known
+  position and per-clip classification (new — recorded / known /
+  unknown below boundary — dropped / baseline / no overlap).
+  Stored in SQLite across restarts; `/api/status` gains
+  `last_snapshot_debug`; each poll log line adds the top
+  `video_id` and boundary position. Diagnostics only, **no
+  recording-logic change**; My Activity work is paused.
+
 ## 0.5.7 (thử nghiệm / experimental)
 
 - **My Activity: trích xuất trong phiên đăng nhập sống.** Kiểm

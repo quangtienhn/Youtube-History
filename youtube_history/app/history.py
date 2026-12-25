@@ -114,6 +114,73 @@ def detect_new_events(previous_ids: list[str] | None, current: list[Clip]) -> li
     return [clip for clip in current[:boundary] if clip.video_id not in previous]
 
 
+def boundary_index(previous_ids: list[str] | None, current: list[Clip]) -> int:
+    """Deepest index in `current` already in the previous snapshot.
+
+    -1 when there is no previous snapshot or no overlap. This is the
+    same boundary `detect_new_events` uses; exposed for diagnostics.
+    """
+    if not previous_ids:
+        return -1
+    previous = set(previous_ids)
+    boundary = -1
+    for index, clip in enumerate(current):
+        if clip.video_id in previous:
+            boundary = index
+    return boundary
+
+
+SNAPSHOT_DEBUG_HEAD = 15
+
+
+def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
+                   new_clips: list[Clip], taken_at: str,
+                   channels: dict[str, str] | None = None) -> dict:
+    """Diagnostic view of one poll's history snapshot (no logic change).
+
+    Head clips are classified so a missing recording can be told
+    apart: "new" (recorded this poll), "known" (already in the
+    previous snapshot — a rewatch is not counted again),
+    "unknown_below_boundary" (unknown but below the deepest known
+    clip, so the boundary rule dropped it), "baseline" (first poll)
+    or "no_overlap" (baseline reset). A clip absent from `head`
+    entirely means yt-dlp's history feed did not return it.
+    """
+    channels = channels or {}
+    new_ids = {c.video_id for c in new_clips}
+    previous = set(previous_ids or [])
+    boundary = boundary_index(previous_ids, current)
+    head = []
+    for index, clip in enumerate(current[:SNAPSHOT_DEBUG_HEAD]):
+        if clip.video_id in new_ids:
+            classification = "new"
+        elif not previous_ids:
+            classification = "baseline"
+        elif boundary < 0:
+            classification = "no_overlap"
+        elif clip.video_id in previous:
+            classification = "known"
+        else:
+            classification = "unknown_below_boundary"
+        head.append({
+            "position": index + 1,
+            "video_id": clip.video_id,
+            "title": clip.title,
+            "channel": clip.channel or channels.get(clip.video_id, ""),
+            "url": clip.url,
+            "classification": classification,
+        })
+    return {
+        "taken_at": taken_at,
+        "entries": len(current),
+        "new_events": len(new_clips),
+        "previous_entries": len(previous_ids) if previous_ids else 0,
+        "boundary_index": boundary,
+        "boundary_position": boundary + 1 if boundary >= 0 else None,
+        "head": head,
+    }
+
+
 def has_snapshot_overlap(previous_ids: list[str] | None, current: list[Clip]) -> bool:
     """True if any current clip was in the previous snapshot."""
     if not previous_ids:
