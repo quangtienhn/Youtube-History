@@ -16,7 +16,11 @@ from app.myactivity import (  # noqa: E402
     cookie_domain_counts,
     analyze_raw,
     build_debug,
+    classify_warmup_signin,
     clean_title,
+    cookie_names_by_domain,
+    key_cookie_presence,
+    sanitize_link,
     detect_challenge,
     detect_welcome_shell,
     filter_since,
@@ -568,6 +572,92 @@ class NavigationSequenceTest(unittest.TestCase):
         self.assertEqual(result["status"], "session_dead")
         self.assertEqual(call.navigated, [])  # My Activity never opened
         self.assertIn("accounts.google.com", result["debug"]["warmup_url"])
+
+
+class SessionDebugTest(unittest.TestCase):
+    COOKIES = [
+        {"name": "SID", "domain": ".google.com", "value": "SECRET1"},
+        {"name": "__Secure-3PSID", "domain": ".google.com",
+         "value": "SECRET2"},
+        {"name": "SID", "domain": ".google.com", "value": "SECRET3"},
+        {"name": "LOGIN_INFO", "domain": ".youtube.com",
+         "value": "SECRET4"},
+        {"name": "bad name!", "domain": ".google.com", "value": "SECRET5"},
+        {"name": "X", "domain": ".doubleclick.net", "value": "SECRET6"},
+        "junk",
+    ]
+
+    def test_cookie_names_grouped_deduped_no_values(self):
+        names = cookie_names_by_domain(self.COOKIES)
+        self.assertEqual(names["google.com"], ["SID", "__Secure-3PSID"])
+        self.assertEqual(names["youtube.com"], ["LOGIN_INFO"])
+        self.assertNotIn("SECRET", json.dumps(names))
+
+    def test_key_cookie_presence(self):
+        presence = key_cookie_presence(self.COOKIES)
+        self.assertTrue(presence["SID"])
+        self.assertTrue(presence["__Secure-3PSID"])
+        self.assertTrue(presence["LOGIN_INFO"])
+        self.assertFalse(presence["HSID"])
+        self.assertFalse(presence["__Secure-1PSID"])
+        self.assertNotIn("SECRET", json.dumps(presence))
+
+    def test_classify_warmup_signin(self):
+        self.assertEqual(classify_warmup_signin(
+            {"has_avatar": True, "has_sign_in": False}), "signed_in")
+        self.assertEqual(classify_warmup_signin(
+            {"has_avatar": False, "has_sign_in": True}), "signed_out")
+        self.assertEqual(classify_warmup_signin(
+            {"has_avatar": True, "has_sign_in": True}), "unknown")
+        self.assertEqual(classify_warmup_signin({}), "unknown")
+        self.assertEqual(classify_warmup_signin(None), "unknown")
+
+    def test_sanitize_link_strips_tokens_keeps_service(self):
+        link = sanitize_link({
+            "text": "Sign in",
+            "href": "https://accounts.google.com/ServiceLogin"
+                    "?service=myactivity&token=SECRET"
+                    "&continue=https://myactivity.google.com"
+                    "/product/youtube?pli=1",
+        })
+        self.assertEqual(link["text"], "Sign in")
+        self.assertIn("service=myactivity", link["href"])
+        self.assertIn(
+            "continue=https://myactivity.google.com/product/youtube",
+            link["href"])
+        self.assertNotIn("SECRET", json.dumps(link))
+        self.assertNotIn("pli", link["href"])
+
+    def test_build_debug_session_fields_and_link_suppression(self):
+        payload = {
+            "url": "https://myactivity.google.com/",
+            "title": "Welcome to My Activity",
+            "listitem_count": 0, "watch_links": 0,
+            "links": [{"text": "Sign in",
+                       "href": "https://accounts.google.com"
+                               "/ServiceLogin?service=myactivity"
+                               "&token=SECRET"}],
+        }
+        extra = {
+            "warmup": {"url": WARMUP_URL, "title": "YouTube",
+                       "has_avatar": False, "has_sign_in": True,
+                       "watch_links": 0,
+                       "text_snippet": "Sign in to see history"},
+            "cookie_names": cookie_names_by_domain(self.COOKIES),
+            "key_cookies": key_cookie_presence(self.COOKIES),
+        }
+        debug = build_debug(payload, {}, 0, extra)
+        self.assertEqual(debug["warmup_signin"], "signed_out")
+        self.assertEqual(debug["cookie_names"]["google.com"],
+                         ["SID", "__Secure-3PSID"])
+        self.assertTrue(debug["key_cookies"]["SID"])
+        self.assertEqual(len(debug["page_links"]), 1)
+        self.assertNotIn("SECRET", json.dumps(debug))
+        # Links suppressed once a real list renders.
+        payload["listitem_count"] = 100
+        payload["watch_links"] = 193
+        self.assertEqual(build_debug(payload, {}, 0, extra)["page_links"],
+                         [])
 
 
 if __name__ == "__main__":
