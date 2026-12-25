@@ -69,99 +69,119 @@ def parse_ytdlp_history(raw: str | bytes | dict) -> list[Clip]:
     return clips
 
 
-def detect_new_events(previous_ids: list[str] | None, current: list[Clip]) -> list[Clip]:
-    """New clips in the history since the previous snapshot.
+def _is_valid_suffix(ids: list[str], previous_ids: list[str]) -> bool:
+    """True if `ids` can be the unwatched suffix below the watched top-k.
 
-    History is newest-first. The boundary is the deepest (largest
-    index) clip in `current` that was already in the previous
-    snapshot; new events are the unknown clips before that boundary,
-    in current order.
+    Unwatched known clips keep their previous relative order, so the
+    known clips in the suffix must be a subsequence of the previous
+    snapshot. Unknown clips may only appear as a tail after them:
+    widening history_depth lets older clips enter the window below
+    every previously known clip (regression 2026-12-25: depth
+    100 -> 200 flooded ~90 old clips under set-difference). An
+    unknown clip followed by a known one means the unknown clip was
+    watched (it jumped above known clips), so that split is invalid.
+    Deleted clips and depth truncation only remove suffix entries,
+    which keeps the suffix valid.
+    """
+    previous = set(previous_ids)
+    pointer = 0
+    in_unknown_tail = False
+    for video_id in ids:
+        if video_id not in previous:
+            in_unknown_tail = True
+            continue
+        if in_unknown_tail:
+            return False
+        while pointer < len(previous_ids) and previous_ids[pointer] != video_id:
+            pointer += 1
+        if pointer >= len(previous_ids):
+            return False  # known clip out of previous order: it moved
+        pointer += 1
+    return True
 
-    Why not a plain set difference: widening `history_depth` appends
-    older unknown clips at the tail, below the deepest known clip, so
-    they fall after the boundary and are not dumped into today.
 
-    Why not just the unknown prefix before the first known clip:
-    opening a new clip and then rewatching a known one moves the known
-    clip to the top, burying the new clip below it. The prefix rule
-    stopped at the rewatched clip and missed the new one forever
-    (observed 2026-12-25); the boundary rule still counts it because
-    deeper known clips sit below it.
+def watched_split(previous_ids: list[str] | None,
+                  current: list[Clip]) -> int | None:
+    """Split k: top-k of `current` were watched since the last poll.
 
-    - `previous_ids=None` (no baseline yet, first successful poll) or
-      an empty previous snapshot: no events.
-    - Previous snapshot non-empty but zero overlap with `current`
-      (history cleared, depth changed drastically, very long outage):
-      no events; the caller treats this poll as a baseline reset
-      instead of flooding today with old clips.
-    - Rewatching known clips only: no unknown clips before the
-      boundary, so rewatches are not counted.
-    - Accepted trade-off: if every known clip sits above a new clip
-      (previous snapshot had a single clip that was rewatched after
-      the new one, or depth narrowed drastically), the new clip is
-      after the boundary and is missed. That is the price of never
-      flooding old clips when the window widens.
+    Order-based recording (v0.6.0, user design 2026-12-25): show the
+    exact order of clips watched between poll milestones, including
+    rewatches, instead of only first-seen clips.
+
+    Model: clips watched since the last poll move to the top of the
+    history in reverse watch order; unwatched clips keep their
+    previous relative order below them. So k is the smallest split
+    whose suffix C[k:] is a valid unwatched suffix (see
+    `_is_valid_suffix`).
+
+    Smallest, not largest: with no watches k=0 already qualifies,
+    and the largest k would flood today with the whole history. The
+    price is inherent ambiguity, not a bug: a rewatch sequence that
+    restores the previous order (rewatching the top clip, or
+    watching b then a when P=[a,b,...]) is indistinguishable from
+    fewer/no watches and is under-counted. Identical adjacent
+    rewatches of one clip collapse to a single history entry anyway.
+
+    Returns None when there is no usable baseline: first poll
+    (`previous_ids` None/empty) or zero overlap (history cleared /
+    account changed) — the caller records nothing and re-baselines.
     """
     if not previous_ids:
-        return []
-    previous = set(previous_ids)
-    boundary = -1
-    for index, clip in enumerate(current):
-        if clip.video_id in previous:
-            boundary = index
-    if boundary < 0:
-        return []
-    return [clip for clip in current[:boundary] if clip.video_id not in previous]
+        return None
+    current_ids = [c.video_id for c in current]
+    if not set(previous_ids) & set(current_ids):
+        return None
+    for k in range(len(current_ids) + 1):
+        if _is_valid_suffix(current_ids[k:], previous_ids):
+            return k
+    return len(current_ids)  # unreachable: empty suffix always valid
 
 
-def boundary_index(previous_ids: list[str] | None, current: list[Clip]) -> int:
-    """Deepest index in `current` already in the previous snapshot.
+def detect_watched_events(previous_ids: list[str] | None,
+                          current: list[Clip]) -> list[Clip]:
+    """Clips watched since the previous snapshot, chronological order.
 
-    -1 when there is no previous snapshot or no overlap. This is the
-    same boundary `detect_new_events` uses; exposed for diagnostics.
+    Top-k of `current` (newest first) reversed, so events are
+    recorded in the order they were watched within the poll
+    interval. Rewatches are events again; the events table has no
+    uniqueness constraint on video_id. No baseline / no overlap:
+    no events (baseline reset).
     """
-    if not previous_ids:
-        return -1
-    previous = set(previous_ids)
-    boundary = -1
-    for index, clip in enumerate(current):
-        if clip.video_id in previous:
-            boundary = index
-    return boundary
+    k = watched_split(previous_ids, current)
+    if not k:
+        return []
+    return list(reversed(current[:k]))
 
 
 SNAPSHOT_DEBUG_HEAD = 15
 
 
 def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
-                   new_clips: list[Clip], taken_at: str,
+                   watched_clips: list[Clip], taken_at: str,
                    channels: dict[str, str] | None = None) -> dict:
-    """Diagnostic view of one poll's history snapshot (no logic change).
+    """Diagnostic view of one poll's history snapshot.
 
-    Head clips are classified so a missing recording can be told
-    apart: "new" (recorded this poll), "known" (already in the
-    previous snapshot — a rewatch is not counted again),
-    "unknown_below_boundary" (unknown but below the deepest known
-    clip, so the boundary rule dropped it), "baseline" (first poll)
-    or "no_overlap" (baseline reset). A clip absent from `head`
+    Head clips are classified "watched_since_last_poll" (top-k,
+    recorded this poll, rewatches included), "unchanged" (suffix
+    keeping previous relative order), "baseline" (first poll) or
+    "no_overlap" (baseline reset). A clip absent from `head`
     entirely means yt-dlp's history feed did not return it.
+    `split_k` is the detected watched count; `boundary_position`
+    keeps the old field name for the panel summary (= split_k).
     """
     channels = channels or {}
-    new_ids = {c.video_id for c in new_clips}
-    previous = set(previous_ids or [])
-    boundary = boundary_index(previous_ids, current)
+    watched_ids = {c.video_id for c in watched_clips}
+    k = watched_split(previous_ids, current)
     head = []
     for index, clip in enumerate(current[:SNAPSHOT_DEBUG_HEAD]):
-        if clip.video_id in new_ids:
-            classification = "new"
-        elif not previous_ids:
+        if not previous_ids:
             classification = "baseline"
-        elif boundary < 0:
+        elif k is None:
             classification = "no_overlap"
-        elif clip.video_id in previous:
-            classification = "known"
+        elif clip.video_id in watched_ids and index < k:
+            classification = "watched_since_last_poll"
         else:
-            classification = "unknown_below_boundary"
+            classification = "unchanged"
         head.append({
             "position": index + 1,
             "video_id": clip.video_id,
@@ -173,12 +193,45 @@ def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
     return {
         "taken_at": taken_at,
         "entries": len(current),
-        "new_events": len(new_clips),
+        "new_events": len(watched_clips),
         "previous_entries": len(previous_ids) if previous_ids else 0,
-        "boundary_index": boundary,
-        "boundary_position": boundary + 1 if boundary >= 0 else None,
+        "split_k": k,
+        "boundary_index": (k - 1) if k else -1,
+        "boundary_position": k,
         "head": head,
     }
+
+
+def suspicious_snapshot(previous_ids: list[str] | None,
+                        current_count: int) -> str | None:
+    """Why this poll must not overwrite the snapshot, or None if fine.
+
+    Snapshot poisoning guard (2026-12-25): several recently watched
+    clips were already "known" in the snapshot without ever being
+    recorded, while polls reported OK. The plausible path is a poll
+    whose yt-dlp feed came back empty or drastically truncated: it
+    overwrote the good snapshot, and the next full poll then diffed
+    against the poisoned one and swallowed clips as baseline/known.
+    Entry counts follow history_depth (the reporting install runs
+    depth 50, so ~49 entries is expected, not shrinkage), so the
+    guard is relative to the previous snapshot and only a collapse
+    is rejected:
+
+    - 0 entries: always suspicious (an empty snapshot would make the
+      next poll swallow everything as already-known).
+    - Fewer than half the previous snapshot, when the previous
+      snapshot had at least 20 entries.
+
+    A rejected poll records nothing and keeps the last good snapshot,
+    so the next healthy poll diffs against it and catches up.
+    """
+    if current_count <= 0:
+        return "yt-dlp returned 0 history entries"
+    previous_count = len(previous_ids or [])
+    if previous_count >= 20 and current_count * 2 < previous_count:
+        return (f"yt-dlp returned {current_count} history entries, "
+                f"less than half of the previous snapshot ({previous_count})")
+    return None
 
 
 def has_snapshot_overlap(previous_ids: list[str] | None, current: list[Clip]) -> bool:

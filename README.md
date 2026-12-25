@@ -53,6 +53,22 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
+- **Ghi theo thứ tự xem (0.6.0):** clip xem từ lượt poll trước
+  (kể cả xem lại) được ghi theo đúng thứ tự xem suy từ vị trí
+  trên đầu lịch sử; danh sách hôm nay theo thứ tự ghi nhận,
+  cảnh báo từ khoá cũng bắn cho lượt xem lại. Giới hạn: xem lại
+  khôi phục đúng thứ tự cũ không phân biệt được, clip bị đẩy
+  khỏi cửa sổ depth trước lượt poll vẫn sót.
+- **Chống nhiễm snapshot (0.6.0):** lượt poll mà yt-dlp trả 0 mục
+  hoặc ít hơn một nửa snapshot trước (snapshot trước từ 20 mục)
+  bị từ chối (`suspicious_entries`): không ghi clip, không đè
+  snapshot, lượt poll tốt kế tiếp bù lại — đóng đường một lượt
+  feed cụt nuốt mất clip. Panel thêm **Lịch sử poll (10 lượt gần
+  nhất)**. Clip mới đã kiểm chứng ghi đúng trên máy thật
+  2026-12-25; nguyên nhân đợt clip bị nuốt trước đó chưa chứng
+  minh được. Lưu ý: `history_depth` 50 nghĩa là mở hơn 50 clip giữa hai
+  lượt poll (nhất là khung 150 phút) có thể sót clip bị đẩy
+  khỏi cửa sổ.
 - **Chẩn đoán (0.5.8):** panel có mục **Lịch sử yt-dlp lần poll
   cuối (15 mục đầu)** — đúng thứ yt-dlp trả về kèm phân loại
   từng clip (mới/đã biết/lạ dưới mốc), để đối chiếu khi poll OK
@@ -209,6 +225,24 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
+- **Order-based recording (0.6.0):** clips watched since the
+  last poll (rewatches included) are recorded in watch order
+  inferred from their position at the top of the history;
+  today's list is in recorded order and keyword alerts fire for
+  rewatches too. Limits: order-restoring rewatches are
+  indistinguishable, clips pushed beyond the depth window
+  before a poll are still missed.
+- **Snapshot-poisoning guard (0.6.0):** a poll where yt-dlp
+  returns 0 entries, or fewer than half the previous snapshot
+  (previous snapshot at least 20 entries), is rejected
+  (`suspicious_entries`): nothing recorded, snapshot not
+  overwritten, the next healthy poll catches up — closing the
+  path where one truncated feed swallows clips. The panel gains
+  **Poll history (last 10 polls)**. New-clip recording is
+  verified on the real install (2026-12-25); the cause of the
+  earlier swallowed clips is unproven. Note: `history_depth` 50
+  means opening more than 50 clips between polls (especially
+  a 150-minute frame) can miss clips pushed out of the window.
 - **Diagnostics (0.5.8):** the panel shows **yt-dlp history at
   last poll (first 15 entries)** — exactly what yt-dlp returned
   with per-clip classification (new/known/unknown below
@@ -247,7 +281,8 @@ from **Local apps**.
   history (off by up to one poll interval, 10 minutes by default),
   not the exact play time.
 - There is **no** exact play count, watch duration, or which device
-  opened a clip. Rewatching the same clip may not be counted again.
+  opened a clip. Rewatches are recorded again in watch order
+  (order-restoring rewatch sequences can be under-counted).
 - Clips watched while not signed in to the dedicated account, with
   watch history off, or more clips than the history depth fetched per
   poll (`history_depth`, default 200 — e.g. fast Shorts scrolling)

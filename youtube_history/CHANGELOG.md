@@ -1,5 +1,96 @@
 # Changelog
 
+## 0.6.0
+
+- **Ghi nhận theo thứ tự xem, kể cả xem lại.** Theo yêu cầu người
+  dùng 2026-12-25: hiện đúng thứ tự clip đã xem theo mốc poll, bất
+  kể clip đã xem trước đó hay chưa, để không mất thông tin. Clip
+  xem từ lượt poll trước nhảy lên đầu lịch sử theo thứ tự ngược
+  thứ tự xem; clip không xem giữ nguyên thứ tự cũ ở dưới (đuôi có
+  thể bị cắt bởi `history_depth`, clip bị xoá khỏi lịch sử chỉ
+  biến mất, clip cũ lạ khi tăng depth chỉ lọt vào đuôi). Add-on
+  tìm điểm cắt k nhỏ nhất mà phần dưới hợp lệ, ghi k clip trên
+  đầu thành sự kiện theo đúng thứ tự xem (đảo ngược top-k) với
+  giờ poll; xem lại ghi thành sự kiện mới, cảnh báo từ khoá nhạy
+  cảm cũng bắn cho lượt xem lại. Danh sách hôm nay theo thứ tự
+  ghi nhận; mục chẩn đoán phân loại **đã xem từ lượt poll trước /
+  không đổi thứ tự**. Sự kiện cũ giữ nguyên; lượt poll đầu sau
+  cập nhật so với snapshot cuối như thường; không trùng lịch sử
+  (xoá lịch sử/đổi tài khoản) thì đặt lại mốc, không ghi.
+  Giới hạn thật: thứ tự trong một khoảng poll suy từ top-k đảo
+  ngược; clip xem rồi bị đẩy khỏi cửa sổ depth trước lượt poll
+  vẫn sót; xem lại liên tiếp cùng một clip chỉ còn một mục lịch
+  sử nên đếm một lần; chuỗi xem lại khôi phục đúng thứ tự cũ
+  (xem lại clip trên cùng, hoặc xem b rồi a khi thứ tự cũ là
+  a,b) không phân biệt được với không xem nên bị đếm thiếu. /
+  **Order-based recording, rewatches included.** Per the user's
+  2026-12-25 design: show the exact order of clips watched by
+  poll milestones, regardless of whether a clip was watched
+  before, to avoid missing information. Clips watched since the
+  last poll move to the top of the history in reverse watch
+  order; unwatched clips keep their previous order below (tail
+  may be truncated by `history_depth`, deleted clips vanish,
+  older unknown clips from widening depth only enter as a tail).
+  The add-on finds the smallest split k with a valid suffix and
+  records the top-k as events in watch order (reverse of top-k)
+  at the poll time; rewatches become new events and sensitive
+  keyword alerts fire for them too. Today's list is in recorded
+  order; diagnostics classify **watched since last poll /
+  unchanged order**. Existing events are untouched; the first
+  poll after updating diffs against the last snapshot normally;
+  zero overlap (history cleared/account changed) re-baselines
+  with no events. Real limits: order within one poll interval is
+  inferred from reverse top-k; clips watched then pushed beyond
+  the depth window before a poll are still missed; identical
+  adjacent rewatches collapse to one history entry and count
+  once; a rewatch sequence restoring the previous order
+  (rewatching the top clip, or watching b then a when the old
+  order was a,b) is indistinguishable from no watch and is
+  under-counted.
+- **Chống nhiễm snapshot + lịch sử poll.** Kiểm chứng máy thật
+  2026-12-25 15:19: clip mới ghi nhận đúng (2 clip mới trên đầu,
+  49 mục — máy đang đặt `history_depth` 50 nên 49 là bình
+  thường, không phải bằng chứng co hẹp). Nhưng trước đó vài clip
+  xem gần đây (gồm clip 14:13) đã ở trạng thái “đã biết” trong
+  snapshot mà chưa từng được ghi, poll vẫn OK; nguyên nhân chưa
+  chứng minh được. Đường khả thi nhất: một lượt poll mà feed
+  yt-dlp trả về rỗng/cụt mạnh đã đè snapshot tốt, lượt poll đầy
+  đủ kế tiếp so với snapshot nhiễm đó và nuốt clip. Nay lượt
+  poll trả 0 mục, hoặc ít hơn một nửa snapshot trước (khi
+  snapshot trước từ 20 mục), bị từ chối với trạng thái
+  `suspicious_entries`: không ghi clip, không đè snapshot, không
+  đổi trạng thái phiên; lượt poll tốt tiếp theo so với snapshot
+  tốt cuối cùng và bù lại. Snapshot rỗng trên đĩa được coi là
+  chưa có mốc kèm cảnh báo log, không nuốt lặng. Panel thêm mục
+  **Lịch sử poll (10 lượt gần nhất)** (giờ, trạng thái, số mục,
+  clip mới, chi tiết; `/api/status` thêm `poll_history`) để việc
+  co hẹp/nhiễm nhìn thấy được. Lưu ý `history_depth` 50: mở hơn 50 clip giữa hai lượt poll
+  có thể sót clip bị đẩy khỏi cửa sổ — nhất là khung poll 150
+  phút. /
+  **Snapshot-poisoning guard + poll history.** Verified on the
+  real install 2026-12-25 15:19: new clips record correctly
+  (2 new at the top, 49 entries — that install runs
+  `history_depth` 50, so 49 is expected, not shrinkage
+  evidence). Earlier, though, several recently watched clips
+  (including the 14:13 one) were already “known” in the snapshot
+  without ever being recorded, with polls OK; the cause is
+  unproven. The most plausible path: a poll whose yt-dlp feed
+  came back empty or drastically truncated overwrote the good
+  snapshot, and the next full poll diffed against the poisoned
+  one and swallowed clips. Now a poll returning 0 entries, or
+  fewer than half the previous snapshot (when that snapshot had
+  at least 20 entries), is rejected as `suspicious_entries`:
+  nothing recorded, snapshot not overwritten, session state
+  unchanged; the next healthy poll diffs against the last good
+  snapshot and catches up. An empty snapshot on disk is treated
+  as no baseline with a log warning instead of silently
+  swallowing. The panel gains **Poll history (last 10 polls)**
+  (time, status, entries, new clips, detail; `/api/status`
+  gains `poll_history`) so shrinkage/poisoning is visible. Note
+  on `history_depth` 50: opening more than 50 clips between
+  polls can miss clips pushed out of the window — especially in
+  a 150-minute poll frame.
+
 ## 0.5.8 (chẩn đoán / diagnostics)
 
 - **Chẩn đoán snapshot poll.** Poll báo OK nhưng vài clip xem gần

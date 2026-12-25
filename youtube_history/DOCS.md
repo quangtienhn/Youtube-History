@@ -106,7 +106,7 @@ của bạn (app HA trên điện thoại, Zalo bot, TTS...).
 Giới hạn của cảnh báo: chậm tối đa một chu kỳ poll sau khi clip được mở,
 không chặn được clip đang phát; chỉ khớp tiêu đề/tên kênh, nên tiêu đề
 tiếng Anh, tiếng lóng ngoài danh sách, hoặc nội dung nhạy cảm mà tiêu đề
-vô hại sẽ lọt; xem lại clip đã nằm trong snapshot gần nhất không báo lại.
+vô hại sẽ lọt; từ 0.6.0 xem lại cũng báo lại.
 
 ### Dọn đợt ghi nhận bất thường
 
@@ -140,14 +140,53 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
+### Ghi nhận theo thứ tự xem (0.6.0)
+
+Clip xem từ lượt poll trước nhảy lên đầu lịch sử theo thứ tự
+ngược thứ tự xem; clip không xem giữ nguyên thứ tự cũ ở dưới.
+Add-on tìm điểm cắt k nhỏ nhất mà phần dưới còn hợp lệ (clip đã
+biết giữ thứ tự cũ, clip lạ chỉ được ở đuôi khi tăng
+`history_depth`) và ghi k clip trên đầu thành sự kiện theo đúng
+thứ tự xem với giờ poll. Xem lại ghi thành sự kiện mới và cảnh
+báo từ khoá nhạy cảm bắn cho cả lượt xem lại. Danh sách hôm nay
+theo thứ tự ghi nhận. Sự kiện cũ giữ nguyên; không trùng lịch
+sử (xoá lịch sử/đổi tài khoản) thì đặt lại mốc không ghi.
+
+Giới hạn: thứ tự trong một khoảng poll suy từ top-k đảo ngược;
+clip xem rồi bị đẩy khỏi cửa sổ depth trước lượt poll vẫn sót;
+xem lại liên tiếp cùng một clip đếm một lần; chuỗi xem lại khôi
+phục đúng thứ tự cũ không phân biệt được với không xem.
+
+### Chống nhiễm snapshot + lịch sử poll (0.6.0)
+
+Lượt poll mà yt-dlp trả 0 mục, hoặc ít hơn một nửa snapshot trước
+(khi snapshot trước từ 20 mục), bị từ chối với trạng thái
+`suspicious_entries`: không ghi clip, không đè snapshot tốt cuối
+cùng, không đổi trạng thái phiên. Lượt poll tốt tiếp theo so với
+snapshot tốt đó nên clip xem trong lúc feed hỏng vẫn được bù.
+Snapshot rỗng trên đĩa được coi là chưa có mốc kèm cảnh báo log.
+Mục **Lịch sử poll (10 lượt gần nhất)** trong panel hiện giờ,
+trạng thái, số mục, clip mới và chi tiết từng lượt
+(`/api/status` có `poll_history`), để lượt feed co hẹp/nhiễm
+nhìn thấy được thay vì nuốt clip lặng lẽ.
+
+Bối cảnh trung thực: clip mới đã kiểm chứng ghi đúng trên máy
+thật 2026-12-25 15:19 (2 clip mới, 49 mục với `history_depth`
+50 — 49 là bình thường ở depth này, không phải co hẹp). Đợt clip
+xem gần đây bị “đã biết” mà chưa từng ghi trước đó chưa rõ
+nguyên nhân; guard này đóng đường khả thi nhất (một lượt feed
+rỗng/cụt đè snapshot). Lưu ý depth 50: mở hơn 50 clip giữa hai
+lượt poll có thể sót clip bị đẩy khỏi cửa sổ, nhất là khung
+poll 150 phút — muốn chắc hơn thì tăng `history_depth` hoặc
+rút ngắn khung poll giờ trẻ xem.
+
 ### Chẩn đoán snapshot poll (0.5.8)
 
 Mục **Lịch sử yt-dlp lần poll cuối (15 mục đầu)** trong panel hiện
 đúng thứ yt-dlp trả về ở lần poll cuối (mới nhất trước), tổng số
-mục, số clip mới, vị trí mốc sâu nhất và phân loại từng clip:
-**mới — đã ghi**, **đã biết** (đã có trong snapshot trước, xem lại
-không đếm thêm), **lạ dưới mốc — bị loại** (clip lạ nằm dưới clip
-đã biết sâu nhất), **mốc đầu tiên**, **không trùng — đặt lại mốc**.
+mục, số clip đã xem và phân loại từng clip (từ 0.6.0):
+**đã xem từ lượt poll trước — đã ghi**, **không đổi thứ tự**,
+**mốc đầu tiên**, **không trùng — đặt lại mốc**.
 Clip không xuất hiện trong danh sách nghĩa là yt-dlp không trả về
 clip đó. Dữ liệu lưu trong SQLite, qua restart vẫn còn;
 `/api/status` có thêm `last_snapshot_debug`. Chỉ chẩn đoán, không
@@ -206,7 +245,8 @@ không.
 
 Giờ ghi nhận là giờ add-on lần đầu thấy clip (sai số tới một chu kỳ poll).
 Không có số lần play chính xác, thời lượng xem, hay thiết bị phát.
-Xem lại cùng một clip có thể không đếm thêm. Đây là cơ chế không chính
+Xem lại được ghi lại theo thứ tự xem (chuỗi xem lại khôi phục
+đúng thứ tự cũ có thể đếm thiếu). Đây là cơ chế không chính
 thức (yt-dlp + cookie), có thể gãy khi YouTube thay đổi.
 
 ---
@@ -368,15 +408,59 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
+### Order-based recording (0.6.0)
+
+Clips watched since the last poll move to the top of the
+history in reverse watch order; unwatched clips keep their
+previous order below. The add-on finds the smallest split k
+with a valid suffix (known clips in previous order, unknown
+clips only as a tail when `history_depth` widens) and records
+the top-k as events in watch order at the poll time. Rewatches
+become new events and sensitive keyword alerts fire for them
+too. Today's list is in recorded order. Existing events are
+untouched; zero overlap (history cleared/account changed)
+re-baselines with no events.
+
+Limits: order within one poll interval is inferred from
+reverse top-k; clips watched then pushed beyond the depth
+window before a poll are still missed; identical adjacent
+rewatches count once; an order-restoring rewatch sequence is
+indistinguishable from no watch.
+
+### Snapshot-poisoning guard + poll history (0.6.0)
+
+A poll where yt-dlp returns 0 entries, or fewer than half the
+previous snapshot (when that snapshot had at least 20 entries),
+is rejected as `suspicious_entries`: nothing recorded, the last
+good snapshot is not overwritten, session state unchanged. The
+next healthy poll diffs against that good snapshot, so clips
+watched while the feed was broken are caught up. An empty
+snapshot on disk is treated as no baseline with a log warning.
+The panel section **Poll history (last 10 polls)** shows time,
+status, entries, new clips and detail per poll (`/api/status`
+gains `poll_history`), so a shrinking/poisoned feed is visible
+instead of silently swallowing clips.
+
+Honest context: new-clip recording is verified on the real
+install 2026-12-25 15:19 (2 new clips, 49 entries at
+`history_depth` 50 — 49 is normal at that depth, not
+shrinkage). The earlier batch of recently watched clips that
+were “known” without ever being recorded has no proven cause;
+this guard closes the most plausible path (one empty/truncated
+feed overwriting the snapshot). Note on depth 50: opening more
+than 50 clips between polls can miss clips pushed out of the
+window, especially in a 150-minute poll frame — raise
+`history_depth` or shorten the frame during children's
+viewing hours for more margin.
+
 ### Poll snapshot diagnostics (0.5.8)
 
 The panel section **yt-dlp history at last poll (first 15
 entries)** shows exactly what yt-dlp returned on the last poll
-(newest first), total entries, new count, deepest-known position
-and per-clip classification: **new — recorded**, **known**
-(already in the previous snapshot; rewatches are not counted
-again), **unknown below boundary — dropped**, **baseline**, **no
-overlap — baseline reset**. A clip absent from the list was not
+(newest first), total entries, watched count and per-clip
+classification (since 0.6.0): **watched since last poll —
+recorded**, **unchanged order**, **baseline**, **no overlap —
+baseline reset**. A clip absent from the list was not
 returned by yt-dlp. Stored in SQLite across restarts;
 `/api/status` gains `last_snapshot_debug`. Diagnostics only, no
 recording-logic change.
@@ -431,6 +515,7 @@ exact-timestamp enrichment feature is worth building.
 
 Recorded times are when the add-on first saw the clip (off by up to
 one poll interval). There is no exact play count, watch duration, or
-playback device. Rewatching the same clip may not be counted again.
+playback device. Rewatches are recorded again in watch order
+(order-restoring rewatch sequences can be under-counted).
 This is an unofficial mechanism (yt-dlp + cookies) and can break when
 YouTube changes.
