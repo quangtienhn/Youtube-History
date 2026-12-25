@@ -140,6 +140,23 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
+### Thử nghiệm My Activity (0.5.0)
+
+Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
+cụ chẩn đoán, chưa phải tính năng chính thức. Nó mở trang
+`myactivity.google.com/product/youtube` bằng profile Chromium đã
+đăng nhập của add-on (không chạy trùng lúc đăng nhập hay làm mới
+cookie), đọc các lượt xem từ đầu ngày hôm qua tới nay kèm giờ xem
+chính xác tới phút, và hiện số dòng + vài dòng mẫu trong panel.
+**Không ghi gì vào thống kê, không có lịch tự động.** Giới hạn bảo
+vệ phiên đăng nhập: chỉ chạy thủ công, một lần thử không retry,
+chờ 10 phút mới chạy lại được, tối đa 90 giây, 10 lần cuộn, 500
+dòng; gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
+và báo `challenge_detected`, không tương tác. Hãy báo lại kết quả
+hiện trong panel (thành công/thách thức/lỗi, thời gian chạy, số
+dòng) để quyết định có làm tính năng bổ sung giờ chính xác hay
+không.
+
 ### Giới hạn
 
 Giờ ghi nhận là giờ add-on lần đầu thấy clip (sai số tới một chu kỳ poll).
@@ -305,6 +322,23 @@ backfilled gradually for older clips still missing a channel (up to
   more; old statistics remain.
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
+
+### My Activity experiment (0.5.0)
+
+The panel button **Try My Activity extraction (experimental)** is a
+diagnostic tool, not an official feature yet. It opens
+`myactivity.google.com/product/youtube` with the add-on's logged-in
+Chromium profile (never overlapping login or cookie refresh), reads
+watches since the start of yesterday with exact watch times to the
+minute, and shows the row count plus a few sample rows in the
+panel. **Nothing is written to statistics and there is no
+schedule.** Session-protection limits: manual only, one attempt
+with no retries, 10-minute cooldown, at most 90 seconds, 10
+scrolls, 500 rows; a Google login/verification/captcha page aborts
+immediately as `challenge_detected` with no interaction. Please
+report the panel result (success/challenge/error, duration, row
+count) to decide whether an exact-timestamp enrichment feature is
+worth building.
 
 ### Limitations
 

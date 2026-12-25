@@ -16,6 +16,7 @@ from aiohttp import ClientSession, WSMsgType, web
 
 from .browser import NOVNC_PORT, BrowserBusy, BrowserManager, NeedLogin
 from .config import Config
+from .myactivity import MyActivityExtractor
 from .poller import Poller
 from .store import STATE_UNKNOWN, Store
 
@@ -29,6 +30,7 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app["store"] = store
     app["browser"] = browser
     app["poller"] = poller
+    app["myactivity"] = MyActivityExtractor(browser, store.now)
 
     app.router.add_get("/", index)
     app.router.add_get("/health", health)
@@ -41,6 +43,7 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app.router.add_post("/api/login/start", api_login_start)
     app.router.add_post("/api/login/finish", api_login_finish)
     app.router.add_post("/api/login/cancel", api_login_cancel)
+    app.router.add_post("/api/myactivity/extract", api_myactivity_extract)
     app.router.add_route("*", "/novnc/{path:.*}", novnc_proxy)
     return app
 
@@ -167,6 +170,18 @@ async def api_login_cancel(request: web.Request) -> web.Response:
     browser: BrowserManager = request.app["browser"]
     await browser.cancel_login()
     return web.json_response({"status": "cancelled"})
+
+
+async def api_myactivity_extract(request: web.Request) -> web.Response:
+    """Experimental diagnostic: manual My Activity extraction spike.
+
+    Writes nothing to the statistics DB. Cooldown + one attempt +
+    challenge abort live in MyActivityExtractor.
+    """
+    extractor: MyActivityExtractor = request.app["myactivity"]
+    result = await extractor.run()
+    status = 409 if result.get("status") in ("busy", "cooldown") else 200
+    return web.json_response(result, status=status)
 
 
 async def novnc_proxy(request: web.Request) -> web.StreamResponse:
