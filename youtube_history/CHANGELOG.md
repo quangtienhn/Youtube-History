@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0 (thử nghiệm / experimental)
+
+- **Thử nghiệm chẩn đoán My Activity** (chưa phải tính năng chính
+  thức): nút **Thử trích xuất My Activity (thử nghiệm)** trong panel
+  mở trang lịch sử hoạt động YouTube của Google bằng profile
+  Chromium đã đăng nhập, trích xuất các lượt xem từ hôm qua tới nay
+  kèm giờ xem chính xác tới phút, rồi hiện kết quả mẫu trong panel.
+  Chỉ chạy thủ công, một lần thử, không retry, chờ 10 phút mới chạy
+  lại được, tối đa 90 giây/10 lần cuộn/500 dòng; gặp trang đăng
+  nhập/xác minh của Google là dừng ngay không tương tác. **Chưa ghi
+  gì vào thống kê, chưa có lịch tự động.** Mục đích là kiểm chứng
+  trích xuất có ổn định và có làm Google thách thức phiên đăng nhập
+  hay không trước khi quyết định làm tính năng bổ sung giờ chính
+  xác. / **Experimental My Activity diagnostic** (not an official
+  feature yet): the panel button **Try My Activity extraction
+  (experimental)** opens Google's YouTube activity page with the
+  logged-in Chromium profile, extracts watches since yesterday with
+  exact watch times to the minute, and shows a sample result in the
+  panel. Manual only, one attempt, no retries, 10-minute cooldown,
+  capped at 90 seconds/10 scrolls/500 rows; a Google
+  login/verification page aborts immediately with no interaction.
+  **Nothing is written to statistics and there is no schedule yet.**
+  The goal is to verify whether extraction is stable and whether it
+  makes Google challenge the login session before deciding on an
+  exact-timestamp enrichment feature.
+
 ## 0.4.0
 
 - Thêm option `poll_schedule`: tần suất poll khác nhau theo khung

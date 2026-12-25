@@ -34,6 +34,7 @@ class BrowserMode(Enum):
     IDLE = "idle"
     LOGIN = "login"
     REFRESH = "refresh"
+    EXTRACT = "extract"  # experimental My Activity diagnostic
 
 
 class BrowserBusy(RuntimeError):
@@ -290,6 +291,34 @@ class BrowserManager:
                 if self._looks_like_login(url, title):
                     raise NeedLogin("Profile session expired or challenged by Google")
                 return await self._export_cookies_via_cdp()
+            finally:
+                await self._stop_procs()
+                self.mode = BrowserMode.IDLE
+
+    # ---- EXTRACT mode (experimental diagnostic) ------------------------
+    async def with_headless_page(self, url: str, handler):
+        """Run handler(cdp_call) on a headless page at `url`.
+
+        Same state machine/lock as LOGIN and REFRESH, so extraction
+        can never overlap the headed login browser or cookie refresh.
+        One attempt; the caller owns timeouts and interpretation.
+        """
+        if self.mode is not BrowserMode.IDLE:
+            raise BrowserBusy(f"Browser busy: {self.mode.value}")
+        async with self._lock:
+            if self.mode is not BrowserMode.IDLE:
+                raise BrowserBusy(f"Browser busy: {self.mode.value}")
+            self.mode = BrowserMode.EXTRACT
+            try:
+                await self._spawn(*self._chromium_args(headless=True))
+                await self._cdp_ws_url()
+                ws, call = await self._cdp_session()
+                try:
+                    await call("Page.enable")
+                    await call("Page.navigate", {"url": url})
+                    return await handler(call)
+                finally:
+                    await ws.close()
             finally:
                 await self._stop_procs()
                 self.mode = BrowserMode.IDLE

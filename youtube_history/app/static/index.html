@@ -37,7 +37,9 @@
   <button id="btnPoll"></button>
   <button id="btnLogin" class="secondary"></button>
   <button id="btnCleanup" class="secondary"></button>
+  <button id="btnMyActivity" class="secondary"></button>
   <span id="msg" class="muted"></span>
+  <div id="myActivityResult" class="muted" style="white-space:pre-wrap; margin-top:8px"></div>
 </div>
 
 <div class="card" id="loginCard" style="display:none">
@@ -115,6 +117,13 @@ const STRINGS = {
     openingBrowser: 'Đang mở trình duyệt đăng nhập…',
     savingSession: 'Đang lưu phiên và poll thử…',
     sessionSaved: 'Đã lưu phiên ({count} cookie). ',
+    btnMyActivity: 'Thử trích xuất My Activity (thử nghiệm)',
+    myActivityRunning: 'Đang trích xuất My Activity… (tối đa ~90 giây, đừng bấm lại)',
+    myActivityOk: 'Trích xuất OK: {count} lượt xem từ hôm qua tới nay, mất {seconds} giây, cuộn {steps} lần. Mới nhất {newest}, cũ nhất {oldest}. Chưa ghi vào thống kê.',
+    myActivityChallenge: 'Google đưa tới trang đăng nhập/xác minh — đã dừng ngay, không tương tác. Mất {seconds} giây.',
+    myActivityCooldown: 'Chưa chạy lại được: {detail}',
+    myActivityBusy: 'Trình duyệt đang bận (đăng nhập hoặc làm mới cookie), thử lại sau.',
+    myActivityError: 'Trích xuất lỗi sau {seconds} giây: {detail}',
   },
   en: {
     locale: 'en-GB',
@@ -168,6 +177,13 @@ const STRINGS = {
     openingBrowser: 'Opening the login browser…',
     savingSession: 'Saving session and running a test poll…',
     sessionSaved: 'Session saved ({count} cookies). ',
+    btnMyActivity: 'Try My Activity extraction (experimental)',
+    myActivityRunning: 'Extracting My Activity… (up to ~90 seconds, do not click again)',
+    myActivityOk: 'Extraction OK: {count} watches since yesterday, took {seconds}s, {steps} scroll(s). Newest {newest}, oldest {oldest}. Nothing written to statistics yet.',
+    myActivityChallenge: 'Google showed a login/verification page — aborted immediately, no interaction. Took {seconds}s.',
+    myActivityCooldown: 'Cannot run yet: {detail}',
+    myActivityBusy: 'Browser is busy (login or cookie refresh), try again later.',
+    myActivityError: 'Extraction failed after {seconds}s: {detail}',
   },
 };
 
@@ -177,6 +193,7 @@ let today = null;
 let lastStatus = null;
 let lastClips = null;
 let msgRender = null;  // function producing the current message in current language
+let lastMyActivity = null;
 
 function t(key, params) {
   let s = STRINGS[lang][key] || key;
@@ -218,6 +235,7 @@ function applyLanguage() {
   $('btnPoll').textContent = t('btnPoll');
   $('btnLogin').textContent = t('btnLogin');
   $('btnCleanup').textContent = t('btnCleanup');
+  $('btnMyActivity').textContent = t('btnMyActivity');
   $('btnFinish').textContent = t('btnFinish');
   $('btnCancel').textContent = t('btnCancel');
   $('btnLoad').textContent = t('btnLoad');
@@ -228,6 +246,7 @@ function applyLanguage() {
     ? (lastStatus.current_interval_minutes ?? lastStatus.poll_minutes) : 10;
   $('noteText').textContent = t('note', {minutes});
   if (msgRender) $('msg').textContent = msgRender();
+  renderMyActivity();
   renderStatus();
   renderClips();
 }
@@ -321,6 +340,46 @@ $('btnPoll').onclick = async () => {
   } catch (e) { msgKey('error', {detail: e}); }
   $('btnPoll').disabled = false;
   refreshStatus(); loadClips();
+};
+
+function renderMyActivity() {
+  const el = $('myActivityResult');
+  const res = lastMyActivity;
+  if (!res) { el.textContent = ''; return; }
+  const fmt = iso => iso ? new Date(iso).toLocaleString(t('locale'),
+    {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '—';
+  let s;
+  if (res.status === 'ok') {
+    s = t('myActivityOk', {count: res.rows_count, seconds: res.duration_seconds,
+      steps: res.scroll_steps, newest: fmt(res.newest), oldest: fmt(res.oldest)});
+    for (const row of res.sample || [])
+      s += '\n· ' + fmt(row.watched_at) + ' — ' + row.title +
+           (row.channel ? ' (' + row.channel + ')' : '');
+  } else if (res.status === 'challenge_detected') {
+    s = t('myActivityChallenge', {seconds: res.duration_seconds});
+  } else if (res.status === 'cooldown') {
+    s = t('myActivityCooldown', {detail: res.detail || ''});
+  } else if (res.status === 'busy') {
+    s = t('myActivityBusy');
+  } else {
+    s = t('myActivityError', {seconds: res.duration_seconds ?? '?',
+      detail: res.detail || res.status});
+  }
+  el.textContent = s;
+}
+
+$('btnMyActivity').onclick = async () => {
+  $('btnMyActivity').disabled = true;
+  lastMyActivity = null; renderMyActivity();
+  msgKey('myActivityRunning');
+  try {
+    const r = await fetch('api/myactivity/extract', {method: 'POST'});
+    lastMyActivity = await r.json();
+    setMsg(null);
+    renderMyActivity();
+  } catch (e) { msgKey('error', {detail: e}); }
+  $('btnMyActivity').disabled = false;
+  refreshStatus();
 };
 
 $('btnCleanup').onclick = async () => {

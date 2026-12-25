@@ -53,6 +53,14 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
+- **Thử nghiệm (0.5.0):** nút **Thử trích xuất My Activity (thử
+  nghiệm)** trong panel là công cụ chẩn đoán thủ công: mở trang
+  My Activity của Google bằng profile đã đăng nhập, đọc các lượt
+  xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu trong
+  panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới hạn
+  1 lần thử, chờ 10 phút giữa hai lần, gặp trang xác minh của
+  Google là dừng ngay.
+
 ## Giới hạn — đọc trước khi tin số liệu
 
 - Giờ ghi nhận là **giờ add-on lần đầu nhìn thấy clip** trong lịch sử
@@ -179,6 +187,14 @@ from **Local apps**.
 - `backup_exclude` keeps the profile, cookies and snapshots out of HA
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
+
+- **Experimental (0.5.0):** the panel button **Try My Activity
+  extraction (experimental)** is a manual diagnostic: it opens
+  Google's My Activity page with the logged-in profile, reads
+  watches since yesterday with exact watch times, and shows a
+  sample in the panel. Nothing is written to statistics and there
+  is no schedule yet; one attempt only, 10-minute cooldown, and a
+  Google verification page aborts immediately.
 
 ### Limitations — read before trusting the numbers
 
