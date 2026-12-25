@@ -53,19 +53,24 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.3):** nút **Thử trích xuất My Activity (thử
-  nghiệm)** trong panel là công cụ chẩn đoán thủ công: mở trang
-  My Activity của Google bằng profile đã đăng nhập, chạy headed
-  trên màn hình ảo Xvfb (Google phục vụ trang chào "Welcome to
-  My Activity" cho trình duyệt headless dù phiên còn tốt), đọc
+- **Thử nghiệm (0.5.4):** nút **Thử trích xuất My Activity (thử
+  nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
+  trên màn hình ảo Xvfb, mở YouTube history trước rồi mới vào
+  My Activity trong cùng phiên (headed vào thẳng My Activity vẫn
+  bị trang chào "Welcome to My Activity" trên máy thật
+  2026-12-25; luồng thủ công YouTube-trước thì hiện danh sách),
+  đọc
   các lượt xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu
   trong panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới
   hạn 1 lần thử, chờ 10 phút giữa hai lần, gặp trang xác minh của
   Google là dừng ngay; RAM dùng thêm một chút trong vài giây
-  chạy. Nếu kết quả vẫn báo trang chào "Welcome to My Activity",
-  hãy mở màn hình đăng nhập của add-on, kiểm tra
-  `myactivity.google.com/product/youtube` có hiện danh sách
-  không, đăng nhập/xác nhận nếu Google hỏi rồi chạy lại.
+  chạy. Mọi chế độ trình duyệt nay đóng êm bằng CDP
+  `Browser.close` để profile/cookie được ghi xuống đĩa thay vì bị
+  terminate. Nếu kết quả vẫn báo trang chào, hãy mở màn hình đăng
+  nhập của add-on, kiểm tra `myactivity.google.com/product/youtube`
+  có hiện danh sách không, đăng nhập/xác nhận nếu Google hỏi rồi
+  chạy lại; chụp toàn bộ dòng chẩn đoán (trang YouTube-trước, số
+  cookie theo domain, User-Agent).
 
 ## Giới hạn — đọc trước khi tin số liệu
 
@@ -194,20 +199,26 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.3):** the panel button **Try My Activity
-  extraction (experimental)** is a manual diagnostic: it opens
-  Google's My Activity page with the logged-in profile, running
-  headed on a virtual Xvfb display (Google serves the "Welcome
-  to My Activity" shell to headless browsers even with a valid
-  session), reads watches since yesterday with exact watch times,
+- **Experimental (0.5.4):** the panel button **Try My Activity
+  extraction (experimental)** is a manual diagnostic: it runs
+  headed on a virtual Xvfb display, opens YouTube history first
+  and then My Activity in the same session (headed direct
+  navigation to My Activity still got the "Welcome to My
+  Activity" shell on the real machine, 2026-12-25; the manual
+  YouTube-first flow renders the list), reads watches since
+  yesterday with exact watch times,
   and shows a sample in the panel. Nothing is written to
   statistics and there is no schedule yet; one attempt only,
   10-minute cooldown, a Google verification page aborts
   immediately, and RAM use is slightly higher during the
-  seconds-long run. If the result still reports the "Welcome to
-  My Activity" shell, open the add-on login screen, check
+  seconds-long run. Every browser mode now shuts down gracefully
+  via CDP `Browser.close` so profile/cookies flush to disk
+  instead of being terminated. If the result still reports the
+  welcome shell, open the add-on login screen, check
   `myactivity.google.com/product/youtube` shows the list, sign
-  in/acknowledge if asked, then run again.
+  in/acknowledge if asked, then run again; screenshot the full
+  debug line (YouTube-first landing, cookie counts by domain,
+  user agent).
 
 ### Limitations — read before trusting the numbers
 

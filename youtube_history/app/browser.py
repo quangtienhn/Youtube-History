@@ -8,11 +8,18 @@ Modes, never at the same time (single state machine + lock):
 - REFRESH: headless Chromium with the same profile, loads YouTube,
   exports cookies over CDP to /data/cookies.txt for yt-dlp.
 - EXTRACT: headed Chromium on Xvfb (no VNC — nothing user-facing),
-  same profile, for the My Activity diagnostic. Headed is required:
-  verified 2026-12-25, Google serves the "Welcome to My Activity"
-  shell to the headless browser even with a valid signed-in profile,
-  while the headed login browser renders the full activity list.
-  No UA spoofing/stealth tricks; just the proven headed mode.
+  same profile, for the My Activity diagnostic. Headed alone did
+  NOT fix the "Welcome to My Activity" shell (verified 2026-12-25:
+  headed extraction navigating straight to My Activity still got
+  the shell, and exported poll cookies died after extraction
+  runs). Extraction therefore mirrors the manual flow: YouTube
+  history first (SSO/cookie settle in the live session), then My
+  Activity. No UA spoofing/stealth tricks.
+
+Every mode ends with a graceful CDP Browser.close (bounded, with
+terminate fallback) so Chromium flushes profile/cookies to disk;
+killing it with SIGTERM may lose the Google session, which is
+consistent with poll cookies dying after browser runs.
 """
 from __future__ import annotations
 
@@ -58,6 +65,7 @@ class BrowserManager:
         self.mode = BrowserMode.IDLE
         self._lock = asyncio.Lock()
         self._procs: list[asyncio.subprocess.Process] = []
+        self._proc_names: list[str] = []
 
     # ------------------------------------------------------------------
     async def _spawn(self, *args: str, env: dict | None = None) -> asyncio.subprocess.Process:
@@ -69,9 +77,64 @@ class BrowserManager:
             env=env,
         )
         self._procs.append(proc)
+        self._proc_names.append(args[0] if args else "")
         return proc
 
+    async def _send_browser_close(self) -> None:
+        """CDP Browser.close over the browser-level websocket.
+
+        Raises on any failure; the caller falls back to terminate.
+        Bounded: short HTTP fetch + short websocket exchange."""
+        import websockets  # local import: not needed for unit tests
+
+        def _fetch() -> dict:
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{CDP_PORT}/json/version", timeout=2
+            ) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        version = await asyncio.wait_for(asyncio.to_thread(_fetch), timeout=3)
+        ws_url = version["webSocketDebuggerUrl"]
+        ws = await websockets.connect(
+            ws_url, max_size=1024 * 1024, open_timeout=3, close_timeout=2
+        )
+        try:
+            await ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
+            # Chromium usually drops the socket while closing; a
+            # reply or a closed connection both mean it heard us.
+            try:
+                await asyncio.wait_for(ws.recv(), timeout=3)
+            except Exception:  # noqa: BLE001 - socket closing is success
+                pass
+        finally:
+            try:
+                await ws.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def _graceful_close(self) -> bool:
+        """Ask Chromium to close itself so profile/cookies flush.
+
+        Returns True if the close was sent. Never raises, never
+        hangs: total budget ~6s, then _stop_procs terminates."""
+        if not any(proc.returncode is None for proc in self._procs):
+            return False
+        try:
+            await asyncio.wait_for(self._send_browser_close(), timeout=6)
+        except Exception as exc:  # noqa: BLE001 - fallback is terminate
+            log.info("Graceful Browser.close failed (%s); terminating", exc)
+            return False
+        # Give Chromium a moment to exit on its own before SIGTERM.
+        deadline = asyncio.get_event_loop().time() + 3
+        while asyncio.get_event_loop().time() < deadline:
+            if all(proc.returncode is not None or name != "chromium"
+                   for proc, name in zip(self._procs, self._proc_names)):
+                break
+            await asyncio.sleep(0.2)
+        return True
+
     async def _stop_procs(self) -> None:
+        await self._graceful_close()
         for proc in reversed(self._procs):
             if proc.returncode is None:
                 try:
@@ -88,6 +151,7 @@ class BrowserManager:
                     except ProcessLookupError:
                         pass
         self._procs.clear()
+        self._proc_names.clear()
 
     def _chromium_args(self, headless: bool) -> list[str]:
         args = [
@@ -322,10 +386,11 @@ class BrowserManager:
         Headed Chromium on a private Xvfb display (no VNC), same
         profile and same state machine/lock as LOGIN and REFRESH, so
         extraction can never overlap the login browser or cookie
-        refresh. Headed is required for My Activity: headless gets
-        the "Welcome to My Activity" shell even when signed in
-        (verified 2026-12-25). One attempt; the caller owns timeouts
-        and interpretation. Processes are always cleaned up.
+        refresh. `url` is the FIRST page (extraction passes YouTube
+        history, then navigates to My Activity inside the handler,
+        mirroring the manual login flow). One attempt; the caller
+        owns timeouts and interpretation. Shutdown is graceful
+        (Browser.close) so the profile session flushes to disk.
         """
         if self.mode is not BrowserMode.IDLE:
             raise BrowserBusy(f"Browser busy: {self.mode.value}")

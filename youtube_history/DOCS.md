@@ -140,15 +140,21 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.3)
+### Thử nghiệm My Activity (0.5.4)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
-cụ chẩn đoán, chưa phải tính năng chính thức. Nó mở trang
-`myactivity.google.com/product/youtube?pli=1` bằng profile
-Chromium đã đăng nhập của add-on, chạy headed trên màn hình ảo
-Xvfb riêng (không VNC) vì Google phục vụ trang chào "Welcome to
-My Activity" cho trình duyệt headless dù phiên còn tốt (kiểm
-chứng 2026-12-25; RAM dùng thêm một chút trong vài giây chạy).
+cụ chẩn đoán, chưa phải tính năng chính thức. Nó chạy headed trên
+màn hình ảo Xvfb riêng (không VNC; RAM dùng thêm một chút trong
+vài giây chạy), mở YouTube history trước, chờ vài giây cho phiên
+ổn định, rồi mới vào `myactivity.google.com/product/youtube?pli=1`
+trong cùng phiên — đúng luồng thủ công đã hiện danh sách trên máy
+thật. Headed vào thẳng My Activity vẫn bị trang chào "Welcome to
+My Activity" (kiểm chứng 2026-12-25), và cookie poll từng chết
+sau các lần chạy trình duyệt, nên mọi chế độ trình duyệt nay đóng
+êm bằng CDP `Browser.close` để profile/cookie ghi xuống đĩa, chỉ
+terminate khi đóng êm thất bại. Nếu trang YouTube-trước rơi vào
+trang đăng nhập, kết quả báo `session_dead` và không mở My
+Activity.
 Không chạy trùng lúc đăng nhập hay làm mới cookie. Nó đọc các
 lượt xem từ đầu ngày hôm qua tới nay kèm giờ xem
 chính xác tới phút, và hiện số dòng + vài dòng mẫu trong panel.
@@ -163,8 +169,11 @@ báo `not_signed_in`: hãy bấm **Đăng nhập / Làm mới phiên**, vào
 `myactivity.google.com/product/youtube` kiểm tra danh sách có
 hiện không, đăng nhập/xác nhận nếu Google hỏi, rồi chạy lại; nếu
 ở đó hiện danh sách mà trích xuất vẫn báo vậy, chụp kết quả kèm
-dòng chẩn đoán. Kết quả kèm dòng chẩn đoán (trang cuối, số link/link xem, tiêu
-đề ngày tìm thấy, số dòng bị bỏ theo từng lý do). Hãy chụp toàn
+toàn bộ dòng chẩn đoán. Kết quả kèm dòng chẩn đoán sâu (trang
+YouTube-trước, trang cuối, số link/link xem, tiêu đề ngày, số
+cookie theo domain — chỉ đếm, không giá trị — User-Agent,
+webdriver, chữ đầu trang khi không có danh sách, số dòng bị bỏ
+theo từng lý do). Hãy chụp toàn
 bộ kết quả gồm dòng chẩn đoán đó để quyết định có làm tính năng bổ sung giờ chính xác hay
 không.
 
@@ -334,16 +343,22 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.3)
+### My Activity experiment (0.5.4)
 
 The panel button **Try My Activity extraction (experimental)** is a
-diagnostic tool, not an official feature yet. It opens
-`myactivity.google.com/product/youtube?pli=1` with the add-on's
-logged-in Chromium profile, running headed on a private Xvfb
-display (no VNC) because Google serves the "Welcome to My
-Activity" shell to headless browsers even with a valid session
-(verified 2026-12-25; slightly higher RAM during the seconds-long
-run). It never overlaps login or cookie refresh. It reads watches
+diagnostic tool, not an official feature yet. It runs headed on a
+private Xvfb display (no VNC; slightly higher RAM during the
+seconds-long run), opens YouTube history first, waits a few
+seconds for the session to settle, then navigates to
+`myactivity.google.com/product/youtube?pli=1` in the same session —
+the manual flow that renders the list on the real machine. Headed
+direct navigation to My Activity still got the "Welcome to My
+Activity" shell (verified 2026-12-25), and poll cookies died after
+browser runs, so every browser mode now shuts down gracefully via
+CDP `Browser.close` to flush profile/cookies to disk, terminating
+only if graceful close fails. If the YouTube-first landing is a
+login page, the result reports `session_dead` and My Activity is
+not opened. It never overlaps login or cookie refresh. It reads watches
 since the start of yesterday with exact watch times to the
 minute, and shows the row count plus a few sample rows in the
 panel. **Nothing is written to statistics and there is no
@@ -357,9 +372,11 @@ shell, the result reports `not_signed_in`: click **Log in /
 Refresh session**, check `myactivity.google.com/product/youtube`
 shows the activity list, sign in/acknowledge if Google asks, then
 run again; if the list shows there but extraction still reports
-this, screenshot the result with its debug line. The result
-includes a debug line (final page, link/watch-link counts, date
-headings found, rows dropped by reason). Please screenshot the full
+this, screenshot the result with its full debug line. The result
+includes a deep debug line (YouTube-first landing, final page,
+link/watch-link counts, date headings, cookie counts by domain —
+counts only, never values — user agent, webdriver, page-text
+start when no list rendered, rows dropped by reason). Please screenshot the full
 result including that debug line to decide whether an
 exact-timestamp enrichment feature is worth building.
 
