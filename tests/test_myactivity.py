@@ -754,3 +754,41 @@ class SessionDebugTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveSessionExtractTest(unittest.TestCase):
+    def test_live_navigation_myactivity_then_back_to_history(self):
+        call = _FakeCall(WARMUP_URL, "Lịch sử xem - YouTube")
+        extractor = MyActivityExtractor(browser=None, now_fn=None)
+        orig_sleep = asyncio.sleep
+
+        async def fast_sleep(_seconds):
+            await orig_sleep(0)
+
+        asyncio.sleep = fast_sleep
+        try:
+            result = asyncio.run(extractor._extract_live(
+                call, TODAY, datetime(2026, 12, 24)))
+        finally:
+            asyncio.sleep = orig_sleep
+        self.assertEqual(call.navigated, [MYACTIVITY_URL, WARMUP_URL])
+        self.assertEqual(
+            result["debug"]["cookie_injection"]["status"], "live-session")
+        self.assertNotIn("SECRET", json.dumps(result))
+
+    def test_run_live_refuses_when_login_not_running(self):
+        from app.browser import BrowserBusy
+
+        class _BusyBrowser:
+            cookies_file = None
+
+            async def with_live_login_page(self, handler):
+                raise BrowserBusy(
+                    "The login browser is not running.")
+
+        extractor = MyActivityExtractor(
+            browser=_BusyBrowser(),
+            now_fn=lambda: datetime(2026, 12, 25, 15, 0))
+        result = asyncio.run(extractor.run_live())
+        self.assertEqual(result["status"], "busy")
+        self.assertIn("not running", result["detail"])

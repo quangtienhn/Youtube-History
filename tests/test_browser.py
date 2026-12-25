@@ -234,3 +234,32 @@ class GracefulCloseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveLoginPageTest(unittest.TestCase):
+    def test_refuses_when_login_not_running(self):
+        manager = make_manager()
+
+        async def handler(call):  # pragma: no cover - must not run
+            raise AssertionError("handler ran without login browser")
+
+        with self.assertRaises(BrowserBusy) as ctx:
+            asyncio.run(manager.with_live_login_page(handler))
+        self.assertIn("login browser is not running", str(ctx.exception))
+        self.assertEqual(manager.mode, BrowserMode.IDLE)
+
+    def test_runs_in_login_mode_without_spawn_or_stop(self):
+        manager = make_manager()
+        manager.mode = BrowserMode.LOGIN
+        spawned, navigated, modes = [], [], []
+        stub_browser(manager, spawned, navigated)
+
+        async def handler(call):
+            modes.append(manager.mode)
+            return "done"
+
+        result = asyncio.run(manager.with_live_login_page(handler))
+        self.assertEqual(result, "done")
+        self.assertEqual(modes, [BrowserMode.LOGIN])
+        self.assertEqual(manager.mode, BrowserMode.LOGIN)  # not stopped
+        self.assertEqual(spawned, [])  # no new browser

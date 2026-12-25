@@ -140,7 +140,7 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.6)
+### Thử nghiệm My Activity (0.5.7)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
 cụ chẩn đoán, chưa phải tính năng chính thức. Nó chạy headed trên
@@ -166,13 +166,19 @@ vệ phiên đăng nhập: chỉ chạy thủ công, một lần thử không re
 chờ 10 phút mới chạy lại được, tối đa 90 giây, bấm nút **Tải
 thêm** tối đa 3 lần (cuộn trang không tải thêm dòng), 500 dòng;
 gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
-và báo `challenge_detected`, không tương tác. Nếu trích xuất
-headed vẫn rơi vào trang chào "Welcome to My Activity", kết quả
-báo `not_signed_in`: hãy bấm **Đăng nhập / Làm mới phiên**, vào
-`myactivity.google.com/product/youtube` kiểm tra danh sách có
-hiện không, đăng nhập/xác nhận nếu Google hỏi, rồi chạy lại; nếu
-ở đó hiện danh sách mà trích xuất vẫn báo vậy, chụp kết quả kèm
-toàn bộ dòng chẩn đoán. Kết quả kèm dòng chẩn đoán sâu (trang
+và báo `challenge_detected`, không tương tác. Kiểm chứng 2026-12-25 14:57:
+tiêm cookie 48 ok/0 lỗi, 26 cookie google, trang YouTube-trước
+vẫn `signed_out`, My Activity vẫn trang chào, poll yt-dlp bằng
+cùng `cookies.txt` vẫn OK; đăng nhập tay thì danh sách hiện
+trong phiên sống. Phiên mở tự động không hồi sinh được từ
+profile/cookie đã xuất. Cách dùng đúng: **Đăng nhập / Làm mới
+phiên** → đăng nhập → mở
+`myactivity.google.com/product/youtube` thấy danh sách → bấm
+**Trích xuất My Activity trong phiên này** (điều hướng tab
+hiện tại, trích xuất, quay lại YouTube history, không đóng
+trình duyệt đăng nhập) → **Xong**. Nút tự động cũ chỉ là chẩn
+đoán; kết quả trang chào báo `not_signed_in` kèm hướng dẫn
+này. Kết quả kèm dòng chẩn đoán sâu (trang
 YouTube-trước, trang cuối, số link/link xem, tiêu đề ngày, số
 cookie theo domain — chỉ tên/đếm, không giá trị — cookie
 phiên chính có/thiếu, trạng thái tiêm cookie + số tiêm/lỗi/bỏ/hết
@@ -349,7 +355,7 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.6)
+### My Activity experiment (0.5.7)
 
 The panel button **Try My Activity extraction (experimental)** is a
 diagnostic tool, not an official feature yet. It runs headed on a
@@ -375,13 +381,19 @@ schedule.** Session-protection limits: manual only, one attempt
 with no retries, 10-minute cooldown, at most 90 seconds, at most
 3 **Load more** clicks (window scroll does not append rows), 500
 rows; a Google login/verification/captcha page aborts
-immediately as `challenge_detected` with no interaction. If the
-headed extraction still lands on the "Welcome to My Activity"
-shell, the result reports `not_signed_in`: click **Log in /
-Refresh session**, check `myactivity.google.com/product/youtube`
-shows the activity list, sign in/acknowledge if Google asks, then
-run again; if the list shows there but extraction still reports
-this, screenshot the result with its full debug line. The result
+immediately as `challenge_detected` with no interaction. Verified 2026-12-25 14:57: cookie
+injection 48 ok/0 errors, 26 google cookies, YouTube-first
+still `signed_out`, My Activity still the welcome shell,
+yt-dlp polling with the same `cookies.txt` fine; manual
+sign-in shows the list in the live session. Automated
+launches cannot resurrect the session from the profile or
+exported cookies. Correct flow: **Log in / Refresh session**
+→ sign in → open `myactivity.google.com/product/youtube`
+until the list shows → click **Extract My Activity in this
+session** (navigates the current tab, extracts, returns to
+YouTube history, does not stop the login browser) → **Done**.
+The automated button is diagnostic only; a welcome-shell
+result reports `not_signed_in` with this guidance. The result
 includes a deep debug line (YouTube-first landing, final page,
 link/watch-link counts, date headings, cookie counts by domain —
 counts only, never values — user agent, webdriver, page-text
