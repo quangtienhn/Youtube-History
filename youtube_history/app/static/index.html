@@ -31,6 +31,7 @@
 <div class="card">
   <div><span data-i18n="session"></span>: <b id="session">…</b> <span id="sessionDetail" class="muted"></span></div>
   <div><span data-i18n="lastPoll"></span>: <span id="lastPoll">…</span></div>
+  <div id="scheduleLine" class="muted"></div>
   <div><span data-i18n="today"></span>: <b id="todayCount">…</b> <span data-i18n="clipsUnit"></span></div>
   <p class="muted" id="noteText"></p>
   <button id="btnPoll"></button>
@@ -67,6 +68,8 @@ const STRINGS = {
     title: 'YouTube History — clip đã mở trong nhà',
     session: 'Phiên đăng nhập',
     lastPoll: 'Lần poll cuối',
+    scheduleLine: 'Poll mỗi {minutes} phút · lượt tới {time}',
+    scheduleLineNoNext: 'Poll mỗi {minutes} phút',
     today: 'Hôm nay',
     clipsUnit: 'clip',
     note: 'Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem (poll mỗi {minutes} phút), không phải giờ bấm play chính xác. Xem lại cùng một clip có thể không được đếm thêm. Lần poll đầu tiên chỉ làm mốc, không tính các clip cũ vào hôm nay.',
@@ -118,6 +121,8 @@ const STRINGS = {
     title: 'YouTube History — clips opened at home',
     session: 'Login session',
     lastPoll: 'Last poll',
+    scheduleLine: 'Polling every {minutes} min · next poll {time}',
+    scheduleLineNoNext: 'Polling every {minutes} min',
     today: 'Today',
     clipsUnit: 'clips',
     note: 'Recorded times are when the add-on first saw a clip in the watch history (polling every {minutes} minutes), not the exact play time. Rewatching the same clip may not be counted again. The first poll only sets a baseline; older clips are not counted as today.',
@@ -219,7 +224,8 @@ function applyLanguage() {
   $('exportCsv').textContent = t('exportCsv');
   $('exportJson').textContent = t('exportJson');
   $('vncFrame').title = t('loginFrameTitle');
-  const minutes = lastStatus ? lastStatus.poll_minutes : 10;
+  const minutes = lastStatus
+    ? (lastStatus.current_interval_minutes ?? lastStatus.poll_minutes) : 10;
   $('noteText').textContent = t('note', {minutes});
   if (msgRender) $('msg').textContent = msgRender();
   renderStatus();
@@ -245,7 +251,13 @@ function renderStatus() {
   $('lastPoll').textContent = s.last_poll_at
     ? new Date(s.last_poll_at).toLocaleString(t('locale')) : t('never');
   $('todayCount').textContent = s.today_count;
-  $('noteText').textContent = t('note', {minutes: s.poll_minutes});
+  const minutes = s.current_interval_minutes ?? s.poll_minutes;
+  $('noteText').textContent = t('note', {minutes});
+  $('scheduleLine').textContent = s.next_poll_at
+    ? t('scheduleLine', {minutes,
+        time: new Date(s.next_poll_at).toLocaleTimeString(t('locale'),
+          {hour:'2-digit', minute:'2-digit'})})
+    : t('scheduleLineNoNext', {minutes});
 }
 
 async function refreshStatus() {

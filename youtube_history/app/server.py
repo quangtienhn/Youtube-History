@@ -69,6 +69,7 @@ async def api_status(request: web.Request) -> web.Response:
             "today": store.now().strftime("%Y-%m-%d"),
             "today_count": store.today_count(),
             "poll_minutes": cfg.poll_minutes,
+            **poller.schedule_status(),
             "history_depth": cfg.history_depth,
             "dates": store.recent_dates(),
         }

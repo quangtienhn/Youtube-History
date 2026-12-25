@@ -26,10 +26,34 @@ hiện trong danh sách theo ngày.
 | Option | Mặc định | Ý nghĩa |
 |---|---|---|
 | `poll_minutes` | 10 | Chu kỳ poll lịch sử (phút, 5–1440) |
+| `poll_schedule` | (trống) | Lịch poll theo khung giờ, mỗi dòng `"HH:MM-HH:MM=số_phút"` |
 | `history_depth` | 200 | Số mục lịch sử gần nhất mỗi lần poll (10–500) |
 | `sensitive_alert_enabled` | true | Bật/tắt cảnh báo từ khoá nhạy cảm |
 | `sensitive_keywords` | 40 từ khoá mẫu | Danh sách từ khoá cảnh báo, sửa/thêm trong tab Configuration của add-on |
 | `exclude_keywords` | 5 từ khoá mẫu | Từ khoá loại trừ: khớp là không cảnh báo |
+
+`poll_schedule` (từ v0.4.0) đặt tần suất poll riêng cho từng khung
+giờ, mỗi dòng một khung dạng `"HH:MM-HH:MM=số_phút"`, ví dụ:
+
+```yaml
+poll_schedule:
+  - "22:30-06:00=60"
+  - "06:00-16:30=15"
+  - "16:30-22:30=5"
+```
+
+Quy tắc: để trống thì poll cố định theo `poll_minutes` như trước;
+giờ không thuộc khung nào dùng `poll_minutes` (nên chỉ cần khai khung
+đặc biệt, ví dụ khung đêm); khung được phép vắt qua nửa đêm, giờ bắt
+đầu tính vào khung còn giờ kết thúc thì không; khung chồng nhau thì
+khung khai trước thắng và log có cảnh báo; dòng sai định dạng bị bỏ
+qua và ghi log rõ dòng nào, các khung còn lại vẫn chạy; số phút
+ngoài 5–1440 bị kẹp vào khoảng này kèm cảnh báo log. Giữa hai lần
+poll, add-on không ngủ lố qua mốc chuyển khung: nó thức dậy và poll
+đúng lúc khung mới bắt đầu, rồi áp dụng chu kỳ của khung mới. Poll
+thủ công trong panel không làm lệch lịch tự động. Panel hiện chu kỳ
+poll hiện tại và giờ lượt poll tới. Lưu ý khung poll thưa ban đêm
+thì cảnh báo và giờ ghi nhận clip xem đêm cũng chậm tương ứng.
 
 Poll 5 hay 10 phút không phải vấn đề tải với HA/máy chủ: mỗi lần poll
 chỉ là một request yt-dlp nhẹ. Giới hạn thật là mức độ Google soi phiên
@@ -153,10 +177,37 @@ afterwards appear in the per-day list.
 | Option | Default | Meaning |
 |---|---|---|
 | `poll_minutes` | 10 | History poll interval (minutes, 5-1440) |
+| `poll_schedule` | (empty) | Poll schedule by time of day, one `"HH:MM-HH:MM=minutes"` line per frame |
 | `history_depth` | 200 | Most recent history entries per poll (10-500) |
 | `sensitive_alert_enabled` | true | Enable/disable sensitive-keyword alerts |
 | `sensitive_keywords` | 40 preset keywords | Alert keyword list, edit/extend in the add-on Configuration tab |
 | `exclude_keywords` | 5 preset keywords | Exclude keywords: a match suppresses the alert |
+
+`poll_schedule` (since v0.4.0) sets a separate poll frequency per
+time-of-day frame, one frame per line as `"HH:MM-HH:MM=minutes"`,
+for example:
+
+```yaml
+poll_schedule:
+  - "22:30-06:00=60"
+  - "06:00-16:30=15"
+  - "16:30-22:30=5"
+```
+
+Rules: empty keeps the fixed `poll_minutes` interval as before;
+hours not covered by any frame fall back to `poll_minutes` (so you
+can declare only special frames, e.g. a sparse night frame); frames
+may wrap past midnight, start inclusive and end exclusive;
+overlapping frames: the first listed wins, with a log warning;
+malformed lines are skipped and logged by line while the other
+frames still work; minutes outside 5-1440 are clamped with a log
+warning. Between polls the add-on never sleeps past a frame
+boundary: it wakes and polls exactly when a new frame starts, then
+applies the new frame's interval. Manual polls in the panel do not
+shift the automatic schedule. The panel shows the current poll
+interval and the next scheduled poll time. Note that a sparse night
+frame also delays alerts and recorded times for night viewing by
+the same amount.
 
 Polling every 5 or 10 minutes is not a load problem for HA/the host:
 each poll is one lightweight yt-dlp request. The real limit is how

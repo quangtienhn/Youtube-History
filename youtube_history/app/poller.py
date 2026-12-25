@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import aiohttp
@@ -26,6 +27,7 @@ from .history import (
 )
 from .keywords import match_keyword
 from .notify import alert_sensitive_clip, notify_need_login
+from .schedule import interval_at, parse_schedule, sleep_seconds
 from .store import STATE_NEED_LOGIN, STATE_OK, Store
 
 log = logging.getLogger(__name__)
@@ -43,6 +45,28 @@ class Poller:
         self.browser = browser
         self._poll_lock = asyncio.Lock()
         self.last_result: dict = {}
+        self.schedule_frames, warnings = parse_schedule(cfg.poll_schedule)
+        for warning in warnings:
+            log.warning("%s", warning)
+        if self.schedule_frames:
+            log.info(
+                "poll_schedule active: %s (uncovered hours use %d min)",
+                ", ".join(f.raw for f in self.schedule_frames),
+                cfg.poll_minutes,
+            )
+        # Next scheduled (automatic) poll; manual polls never move it.
+        self.next_poll_at: datetime | None = None
+
+    def schedule_status(self) -> dict:
+        """Current interval + next scheduled poll, for the panel."""
+        now = self.store.now()
+        return {
+            "current_interval_minutes": interval_at(
+                self.schedule_frames, now, self.cfg.poll_minutes
+            ),
+            "next_poll_at": self.next_poll_at.isoformat() if self.next_poll_at else None,
+            "schedule_active": bool(self.schedule_frames),
+        }
 
     async def _run_ytdlp(self) -> tuple[int, str, str]:
         cmd = [
@@ -268,11 +292,20 @@ class Poller:
         return self.last_result
 
     async def run_forever(self) -> None:
-        # First poll shortly after start, then on the configured interval.
+        # First poll shortly after start, then on the configured
+        # interval. With poll_schedule, the sleep is capped at the next
+        # frame boundary: waking there polls immediately, then the new
+        # frame's interval applies.
+        self.next_poll_at = self.store.now() + timedelta(seconds=10)
         await asyncio.sleep(10)
         while True:
             try:
                 await self.poll_once("scheduled")
             except Exception:  # noqa: BLE001 - poller must survive anything
                 log.exception("Unexpected poller error")
-            await asyncio.sleep(self.cfg.poll_minutes * 60)
+            now = self.store.now()
+            delay = sleep_seconds(
+                self.schedule_frames, now, self.cfg.poll_minutes
+            )
+            self.next_poll_at = now + timedelta(seconds=delay)
+            await asyncio.sleep(delay)

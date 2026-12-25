@@ -14,6 +14,8 @@ DATA_DIR = Path(os.environ.get("YTH_DATA_DIR", "/data"))
 @dataclass
 class Config:
     poll_minutes: int = 10
+    # "HH:MM-HH:MM=minutes" lines; empty = fixed poll_minutes.
+    poll_schedule: list[str] = field(default_factory=list)
     history_depth: int = 200
     sensitive_alert_enabled: bool = True
     sensitive_keywords: list[str] = field(
@@ -70,6 +72,10 @@ def load_config() -> Config:
             pass
         if isinstance(opts.get("sensitive_alert_enabled"), bool):
             cfg.sensitive_alert_enabled = opts["sensitive_alert_enabled"]
+        if isinstance(opts.get("poll_schedule"), list):
+            cfg.poll_schedule = [
+                str(v).strip() for v in opts["poll_schedule"] if str(v).strip()
+            ]
         for key in ("sensitive_keywords", "exclude_keywords"):
             value = opts.get(key)
             if isinstance(value, list):
