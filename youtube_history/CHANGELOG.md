@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0
+
+- Thêm option `poll_schedule`: tần suất poll khác nhau theo khung
+  giờ, mỗi dòng dạng `"HH:MM-HH:MM=số_phút"` (ví dụ đêm
+  `"22:30-06:00=60"`, ngày `"06:00-16:30=15"`, chiều tối
+  `"16:30-22:30=5"`). Để trống giữ nguyên poll cố định theo
+  `poll_minutes`; giờ không thuộc khung nào dùng `poll_minutes`;
+  khung vắt qua nửa đêm được hỗ trợ; khung chồng nhau thì khung
+  khai trước thắng; dòng sai định dạng bị bỏ qua và ghi log; số
+  phút ngoài 5–1440 bị kẹp vào khoảng này kèm cảnh báo log. Giấc
+  ngủ giữa hai lần poll bị chặn ở mốc chuyển khung nên poll đúng
+  lúc khung mới bắt đầu. Panel hiện chu kỳ poll hiện tại và giờ
+  lượt poll tới. / New `poll_schedule` option: different poll
+  frequency per time-of-day frame, one `"HH:MM-HH:MM=minutes"`
+  line each (e.g. night `"22:30-06:00=60"`, day
+  `"06:00-16:30=15"`, evening `"16:30-22:30=5"`). Empty keeps the
+  fixed `poll_minutes` interval; uncovered hours fall back to
+  `poll_minutes`; frames may wrap past midnight; overlapping
+  frames: first listed wins; malformed lines are skipped and
+  logged; minutes outside 5-1440 are clamped with a log warning.
+  The sleep between polls is capped at the next frame boundary so
+  polling resumes exactly when a new frame starts. The panel shows
+  the current poll interval and the next scheduled poll time.
+
 ## 0.3.1
 
 - Sửa lỗi sót clip mới: thuật toán diff snapshot đổi từ "tiền tố"

@@ -53,3 +53,13 @@ Cảnh báo từ khoá đã kiểm chứng thật trên HAOS (khớp "cờ bạc
 - [ ] Sensor MQTT discovery cho dashboard/automation.
 - [ ] Đưa lên GitHub public sau khi test local ổn định
       (repo `ha-youtube-history`, Supervisor build từ Dockerfile).
+
+## v0.4.0 (2026-12-25)
+
+- [x] `poll_schedule`: tần suất poll theo khung giờ do người dùng tự
+      đặt, mỗi dòng `"HH:MM-HH:MM=số_phút"` (khung của user: đêm
+      22:30–06:00=60, ngày 06:00–16:30=15, chiều tối
+      16:30–22:30=5; sàn 5 phút). Trống = poll cố định; giờ không
+      thuộc khung dùng `poll_minutes`; chồng khung thì khung trước
+      thắng; dòng sai bị bỏ qua + log; ngủ chặn ở mốc chuyển khung;
+      panel hiện chu kỳ hiện tại + giờ poll tới.

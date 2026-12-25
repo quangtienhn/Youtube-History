@@ -72,10 +72,29 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
 | Option | Mặc định | Ý nghĩa |
 |---|---|---|
 | `poll_minutes` | 10 | Chu kỳ poll lịch sử (phút, tối thiểu 5) |
+| `poll_schedule` | (trống) | Lịch poll theo khung giờ, mỗi dòng `"HH:MM-HH:MM=số_phút"` |
 | `history_depth` | 200 | Số mục lịch sử gần nhất lấy mỗi lần poll |
 | `sensitive_alert_enabled` | true | Cảnh báo clip nhạy cảm theo từ khoá |
 | `sensitive_keywords` | 40 từ khoá mẫu | Từ khoá cảnh báo (trẻ dưới 10 tuổi), sửa trong Configuration |
 | `exclude_keywords` | 5 từ khoá mẫu | Từ khoá loại trừ, khớp là không cảnh báo |
+
+`poll_schedule` cho phép tần suất poll khác nhau theo khung giờ, ví dụ
+đêm thưa, chiều tối dày để cảnh báo nhanh:
+
+```yaml
+poll_schedule:
+  - "22:30-06:00=60"
+  - "06:00-16:30=15"
+  - "16:30-22:30=5"
+```
+
+Để trống thì poll cố định theo `poll_minutes`. Giờ không thuộc khung
+nào dùng `poll_minutes`; khung được phép vắt qua nửa đêm (giờ bắt đầu
+tính vào khung, giờ kết thúc không); khung chồng nhau thì khung khai
+trước thắng; dòng sai định dạng bị bỏ qua và ghi log, các khung còn
+lại vẫn chạy; số phút ngoài 5–1440 bị kẹp vào khoảng này kèm cảnh
+báo log. Add-on thức dậy đúng mốc chuyển khung để poll ngay khi khung
+mới bắt đầu. Panel hiện chu kỳ poll hiện tại và giờ lượt poll tới.
 
 ## Cảnh báo clip nhạy cảm
 
@@ -183,10 +202,31 @@ from **Local apps**.
 | Option | Default | Meaning |
 |---|---|---|
 | `poll_minutes` | 10 | History poll interval (minutes, minimum 5) |
+| `poll_schedule` | (empty) | Poll schedule by time of day, one `"HH:MM-HH:MM=minutes"` line per frame |
 | `history_depth` | 200 | Most recent history entries fetched per poll |
 | `sensitive_alert_enabled` | true | Sensitive-clip keyword alerts |
 | `sensitive_keywords` | 40 preset keywords | Alert keywords (children under 10), editable in Configuration |
 | `exclude_keywords` | 5 preset keywords | Exclude keywords; a match suppresses the alert |
+
+`poll_schedule` allows a different poll frequency per time-of-day
+frame, e.g. sparse at night and dense in the evening for faster
+alerts:
+
+```yaml
+poll_schedule:
+  - "22:30-06:00=60"
+  - "06:00-16:30=15"
+  - "16:30-22:30=5"
+```
+
+Empty means a fixed interval from `poll_minutes`. Hours not covered
+by any frame fall back to `poll_minutes`; frames may wrap past
+midnight (start inclusive, end exclusive); overlapping frames: the
+first listed wins; malformed lines are skipped and logged while the
+other frames still work; minutes outside 5-1440 are clamped with a
+log warning. The add-on wakes exactly at frame boundaries so it
+polls as soon as a new frame starts. The panel shows the current
+poll interval and the next scheduled poll time.
 
 ### Sensitive-clip alerts
 

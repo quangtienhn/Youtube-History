@@ -6,6 +6,15 @@ configuration:
       (5-1440 minutes, default 10). Shorter intervals alert sooner
       and miss fewer clips, but make the login session look more
       automated to Google.
+  poll_schedule:
+    name: Poll schedule by time of day
+    description: >-
+      Optional list of time frames with their own poll interval,
+      one per line as "HH:MM-HH:MM=minutes", e.g.
+      "22:30-06:00=60", "06:00-16:30=15", "16:30-22:30=5".
+      Frames may wrap past midnight; hours not covered by any
+      frame use the poll interval above. Leave empty for a fixed
+      interval. Malformed lines are skipped and logged.
   history_depth:
     name: History depth
     description: >-

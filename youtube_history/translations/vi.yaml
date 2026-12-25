@@ -6,6 +6,15 @@ configuration:
       (5-1440 phút, mặc định 10). Poll dày hơn thì cảnh báo nhanh
       hơn và ít sót clip hơn, nhưng phiên đăng nhập càng giống
       tự động trong mắt Google.
+  poll_schedule:
+    name: Lịch poll theo khung giờ
+    description: >-
+      Danh sách khung giờ với chu kỳ poll riêng (tuỳ chọn), mỗi
+      dòng dạng "HH:MM-HH:MM=số_phút", ví dụ "22:30-06:00=60",
+      "06:00-16:30=15", "16:30-22:30=5". Khung được phép vắt qua
+      nửa đêm; giờ không thuộc khung nào dùng chu kỳ poll ở trên.
+      Để trống nếu muốn poll cố định. Dòng sai định dạng sẽ bị bỏ
+      qua và ghi log.
   history_depth:
     name: Độ sâu lịch sử
     description: >-
