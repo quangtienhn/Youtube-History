@@ -12,6 +12,7 @@ from app.myactivity import (  # noqa: E402
     build_debug,
     clean_title,
     detect_challenge,
+    detect_welcome_shell,
     filter_since,
     find_date_in_text,
     parse_date_header,
@@ -19,6 +20,7 @@ from app.myactivity import (  # noqa: E402
     reached_cutoff,
     rows_from_raw,
     sanitize_url,
+    should_load_more,
     video_id_from_url,
 )
 
@@ -314,6 +316,129 @@ class CooldownTest(unittest.TestCase):
         self.assertAlmostEqual(cd.check(now=1100.0), 500.0)
         self.assertEqual(cd.check(now=1600.0), 0.0)
         self.assertEqual(cd.check(now=9999.0), 0.0)
+
+
+class YearlessDateHeaderTest(unittest.TestCase):
+    """Verified real headers carry no year: "9 tháng 12"."""
+
+    def test_vi_yearless(self):
+        self.assertEqual(parse_date_header("9 tháng 12", TODAY), date(2026, 12, 9))
+        self.assertEqual(parse_date_header("10 tháng 11", TODAY), date(2026, 11, 10))
+        self.assertEqual(parse_date_header("24 thg 12", TODAY), date(2026, 12, 24))
+
+    def test_en_yearless(self):
+        self.assertEqual(parse_date_header("Dec 9", TODAY), date(2026, 12, 9))
+        self.assertEqual(parse_date_header("December 9", TODAY), date(2026, 12, 9))
+        self.assertEqual(parse_date_header("9 Dec", TODAY), date(2026, 12, 9))
+
+    def test_year_rollover(self):
+        jan = date(2027, 1, 5)
+        self.assertEqual(parse_date_header("10 tháng 11", jan), date(2026, 11, 10))
+        self.assertEqual(parse_date_header("Dec 9", jan), date(2026, 12, 9))
+        self.assertEqual(parse_date_header("3 tháng 1", jan), date(2027, 1, 3))
+
+    def test_invalid_yearless(self):
+        self.assertIsNone(parse_date_header("32 tháng 13", TODAY))
+        self.assertIsNone(parse_date_header("Foo 9", TODAY))
+
+
+class RealCardShapeTest(unittest.TestCase):
+    def test_title_play_anchor_dedupe_and_suffix(self):
+        raw = [
+            {"href": "https://www.youtube.com/watch?v=videoAAA111",
+             "title": "Dòng Thời Gian (Mở trong thẻ mới)",
+             "channel": "NHP Entertainment", "date_header": "Hôm nay",
+             "time_text": "12:48 •", "card_text": "Đã xem Dòng Thời Gian"},
+            {  # thumbnail/play anchor of the same card, if it slips through
+             "href": "https://www.youtube.com/watch?v=videoAAA111",
+             "title": "Phát video Dòng Thời Gian 5:03",
+             "channel": "", "date_header": "Hôm nay",
+             "time_text": "12:48 •", "card_text": ""},
+        ]
+        rows, dropped = analyze_raw(raw, TODAY, datetime(2026, 12, 24))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].title, "Dòng Thời Gian")
+        self.assertEqual(dropped["duplicate"], 1)
+
+    def test_doubled_title_cleaned(self):
+        self.assertEqual(
+            clean_title("Bài Hát Hay Bài Hát Hay (Mở trong thẻ mới)"),
+            "Bài Hát Hay")
+        self.assertEqual(clean_title("Song (Opens in new tab)"), "Song")
+        self.assertEqual(clean_title("Đã xem Song Song"), "Song Song")
+
+    def test_ad_row_time_selection(self):
+        # Ad-like card: extra "Đã xem lúc 15:37" line, card time 22:37.
+        self.assertEqual(
+            parse_time_text("Đã xem Quảng cáo Đã xem lúc 15:37 22:37 • Chi tiết"),
+            dtime(22, 37))
+        self.assertEqual(
+            parse_time_text("Watched Ad Watched at 3:37 PM 10:37 PM • Details"),
+            dtime(22, 37))
+        raw = [{
+            "href": "https://www.youtube.com/watch?v=videoAD1234",
+            "title": "Quảng cáo", "channel": "", "date_header": "9 tháng 12",
+            "time_text": "",  # JS bullet match missed; card text fallback
+            "card_text": "Đã xem Quảng cáo Đã xem lúc 15:37 22:37 • Chi tiết",
+        }]
+        rows, _ = analyze_raw(raw, TODAY, datetime(2026, 12, 1))
+        self.assertEqual(rows[0].watched_at, datetime(2026, 12, 9, 22, 37))
+
+    def test_search_row_excluded_by_href(self):
+        raw = [{
+            "href": "https://www.youtube.com/results?search_query=nhac",
+            "title": "nhac", "channel": "", "date_header": "Hôm nay",
+            "time_text": "12:47 •", "card_text": "Đã tìm kiếm nhac",
+        }]
+        rows, dropped = analyze_raw(raw, TODAY, datetime(2026, 12, 24))
+        self.assertEqual(rows, [])
+        self.assertEqual(dropped["not_watch_link"], 1)
+
+
+class WelcomeShellTest(unittest.TestCase):
+    def test_verified_shell(self):
+        self.assertTrue(detect_welcome_shell(
+            "https://myactivity.google.com/", "Welcome to My Activity",
+            {"listitem_count": 0, "watch_links": 0, "total_anchors": 8,
+             "body_text_length": 270}))
+
+    def test_root_path_without_list(self):
+        self.assertTrue(detect_welcome_shell(
+            "https://myactivity.google.com", "My Activity",
+            {"listitem_count": 0, "watch_links": 0}))
+
+    def test_real_page_is_not_shell(self):
+        self.assertFalse(detect_welcome_shell(
+            "https://myactivity.google.com/product/youtube",
+            "Nhật ký hoạt động trên YouTube",
+            {"listitem_count": 100, "watch_links": 193}))
+        self.assertFalse(detect_welcome_shell(
+            "https://myactivity.google.com/product/youtube",
+            "Nhật ký hoạt động trên YouTube",
+            {"listitem_count": 0, "watch_links": 0}))
+
+
+class LoadMoreLogicTest(unittest.TestCase):
+    CUTOFF = datetime(2026, 12, 24, 0, 0)
+
+    def test_clicks_while_oldest_within_cutoff(self):
+        self.assertTrue(should_load_more(
+            datetime(2026, 12, 25, 8, 0), self.CUTOFF, 0, True, 90))
+
+    def test_stops_when_oldest_before_cutoff(self):
+        self.assertFalse(should_load_more(
+            datetime(2026, 12, 23, 23, 0), self.CUTOFF, 0, True, 90))
+
+    def test_stops_at_click_cap_and_without_button(self):
+        self.assertFalse(should_load_more(
+            datetime(2026, 12, 25, 8, 0), self.CUTOFF, 3, True, 90))
+        self.assertFalse(should_load_more(
+            datetime(2026, 12, 25, 8, 0), self.CUTOFF, 0, False, 90))
+
+    def test_no_rows_or_row_cap(self):
+        self.assertFalse(should_load_more(None, self.CUTOFF, 0, True, 0))
+        self.assertFalse(should_load_more(
+            datetime(2026, 12, 25, 8, 0), self.CUTOFF, 0, True, 500))
 
 
 if __name__ == "__main__":
