@@ -35,7 +35,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(clips[0].duration, 123.0)
         self.assertEqual(clips[1].channel, "Kênh B")
         self.assertEqual(clips[1].url, "https://www.youtube.com/watch?v=bbb222")
-        self.assertEqual(clips[2].title, "(không có tiêu đề)")
+        self.assertEqual(clips[2].title, "(không có tiêu đề / no title)")
 
     def test_parse_dict_input(self):
         self.assertEqual(len(parse_ytdlp_history(SAMPLE)), 3)

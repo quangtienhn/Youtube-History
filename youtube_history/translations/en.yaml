@@ -1,0 +1,33 @@
+configuration:
+  poll_minutes:
+    name: Poll interval (minutes)
+    description: >-
+      How often the add-on polls the YouTube watch history
+      (5-1440 minutes, default 10). Shorter intervals alert sooner
+      and miss fewer clips, but make the login session look more
+      automated to Google.
+  history_depth:
+    name: History depth
+    description: >-
+      Number of most recent watch-history entries fetched on each
+      poll (10-500, default 200). Raise it if many clips (e.g. fast
+      Shorts scrolling) are opened between polls.
+  sensitive_alert_enabled:
+    name: Sensitive-clip alerts
+    description: >-
+      Alert when a newly recorded clip title or channel matches a
+      sensitive keyword: fires the HA event
+      youtube_history_sensitive_clip and a persistent notification.
+  sensitive_keywords:
+    name: Sensitive keywords
+    description: >-
+      Keywords matched against new clip titles and channel names,
+      ignoring case and Vietnamese diacritics. The presets are
+      Vietnamese, aimed at children under 10; edit or extend the
+      list to suit your family.
+  exclude_keywords:
+    name: Exclude keywords
+    description: >-
+      If any of these match a clip title or channel, no alert is
+      sent. Use them to silence false positives (e.g. "ma sói",
+      the Werewolf board game).

@@ -243,7 +243,7 @@ class BrowserManager:
                 url, title = await self._current_page_state()
                 if self._looks_like_login(url, title):
                     raise NeedLogin(
-                        "Vẫn đang ở trang đăng nhập Google. Hãy đăng nhập xong rồi bấm Xong."
+                        "Vẫn đang ở trang đăng nhập Google. Hãy đăng nhập xong rồi bấm Xong. / Still on the Google login page. Finish logging in, then click Done."
                     )
                 return count
             finally:

@@ -162,7 +162,7 @@ class Poller:
 
     async def poll_once(self, reason: str = "scheduled") -> dict:
         if self._poll_lock.locked():
-            return {"status": "busy", "detail": "Đang có lượt poll khác chạy"}
+            return {"status": "busy", "detail": "Đang có lượt poll khác chạy / another poll is already running"}
         async with self._poll_lock:
             return await self._poll_locked(reason)
 
@@ -171,9 +171,9 @@ class Poller:
         log.info("Poll started (%s)", reason)
 
         if not self.cfg.cookies_file.exists():
-            self._set_need_login("Chưa có cookie. Hãy đăng nhập lần đầu trong panel.")
+            self._set_need_login("Chưa có cookie. Hãy đăng nhập lần đầu trong panel. / No cookies yet. Please log in for the first time in the panel.")
             self.store.record_poll(started, "need_login", "cookies.txt missing")
-            self.last_result = {"status": "need_login", "detail": "Chưa đăng nhập lần đầu"}
+            self.last_result = {"status": "need_login", "detail": "Chưa đăng nhập lần đầu / not logged in yet"}
             return self.last_result
 
         returncode, stdout, stderr = await self._run_ytdlp()
@@ -194,7 +194,7 @@ class Poller:
             except Exception as exc:  # noqa: BLE001
                 log.exception("Cookie refresh failed")
                 self.store.record_poll(started, "error", f"refresh: {exc}")
-                self.last_result = {"status": "error", "detail": f"Làm mới cookie lỗi: {exc}"}
+                self.last_result = {"status": "error", "detail": f"Làm mới cookie lỗi / cookie refresh failed: {exc}"}
                 return self.last_result
             returncode, stdout, stderr = await self._run_ytdlp()
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Song ngữ Việt/Anh (bilingual VI/EN): panel có nút chuyển VI | EN
+  (mặc định tiếng Việt, nhớ lựa chọn), thông báo HA song ngữ, tên
+  tuỳ chọn trong Configuration theo ngôn ngữ HA (translations
+  en/vi), README và DOCS song ngữ. / Bilingual Vietnamese/English:
+  VI | EN toggle in the panel (Vietnamese by default, choice
+  remembered), bilingual HA notifications, Configuration option
+  names follow the HA language (en/vi translations), bilingual
+  README and DOCS.
+
 ## 0.2.1
 
 - Sửa lỗi tràn clip cũ khi tăng `history_depth`: diff snapshot đổi từ

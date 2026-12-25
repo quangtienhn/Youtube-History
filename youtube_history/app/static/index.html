@@ -17,82 +17,270 @@
   .ok { color: #7e7; } .bad { color: #f88; } .muted { color: #999; font-size: 13px; }
   iframe { width: 100%; height: 640px; border: 1px solid #333; border-radius: 8px; background: #000; }
   input[type=date] { background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; padding: 6px; }
+  .langbar { float: right; }
+  .langbar button { background: #333; padding: 4px 10px; margin-right: 4px; }
+  .langbar button.active { background: #c00; }
 </style>
 </head>
 <body>
-<h1>YouTube History — clip đã mở trong nhà</h1>
+<div class="langbar">
+  <button id="langVi" type="button">VI</button><button id="langEn" type="button">EN</button>
+</div>
+<h1 id="title"></h1>
 
 <div class="card">
-  <div>Phiên đăng nhập: <b id="session">…</b> <span id="sessionDetail" class="muted"></span></div>
-  <div>Lần poll cuối: <span id="lastPoll">…</span></div>
-  <div>Hôm nay: <b id="todayCount">…</b> clip</div>
-  <p class="muted">Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem
-  (poll mỗi <span id="pollMinutes">10</span> phút), không phải giờ bấm play chính xác.
-  Xem lại cùng một clip có thể không được đếm thêm. Lần poll đầu tiên chỉ làm mốc,
-  không tính các clip cũ vào hôm nay.</p>
-  <button id="btnPoll">Poll ngay</button>
-  <button id="btnLogin" class="secondary">Đăng nhập / Làm mới phiên</button>
-  <button id="btnCleanup" class="secondary">Dọn đợt ghi nhận bất thường</button>
+  <div><span data-i18n="session"></span>: <b id="session">…</b> <span id="sessionDetail" class="muted"></span></div>
+  <div><span data-i18n="lastPoll"></span>: <span id="lastPoll">…</span></div>
+  <div><span data-i18n="today"></span>: <b id="todayCount">…</b> <span data-i18n="clipsUnit"></span></div>
+  <p class="muted" id="noteText"></p>
+  <button id="btnPoll"></button>
+  <button id="btnLogin" class="secondary"></button>
+  <button id="btnCleanup" class="secondary"></button>
   <span id="msg" class="muted"></span>
 </div>
 
 <div class="card" id="loginCard" style="display:none">
-  <h2>Đăng nhập YouTube (tài khoản riêng của gia đình)</h2>
-  <p class="muted">Đăng nhập trong khung dưới đây, xong bấm “Xong”. Add-on không lưu mật khẩu,
-  chỉ giữ phiên đăng nhập trong profile Chromium của add-on.</p>
-  <iframe id="vncFrame" title="Trình duyệt đăng nhập"></iframe>
+  <h2 data-i18n="loginHeading"></h2>
+  <p class="muted" data-i18n="loginNote"></p>
+  <iframe id="vncFrame"></iframe>
   <p>
-    <button id="btnFinish">Xong — lưu phiên &amp; poll thử</button>
-    <button id="btnCancel" class="secondary">Huỷ</button>
+    <button id="btnFinish"></button>
+    <button id="btnCancel" class="secondary"></button>
   </p>
 </div>
 
 <div class="card">
-  <h2>Danh sách clip theo ngày</h2>
+  <h2 data-i18n="listHeading"></h2>
   <input type="date" id="datePicker">
-  <button id="btnLoad" class="secondary">Xem</button>
-  <a id="exportCsv" href="#">Xuất CSV</a> · <a id="exportJson" href="#">Xuất JSON</a>
+  <button id="btnLoad" class="secondary"></button>
+  <a id="exportCsv" href="#"></a> · <a id="exportJson" href="#"></a>
   <table>
-    <thead><tr><th>Giờ thấy</th><th>Clip</th><th>Kênh</th></tr></thead>
-    <tbody id="clipRows"><tr><td colspan="3" class="muted">Đang tải…</td></tr></tbody>
+    <thead><tr><th data-i18n="colTime"></th><th data-i18n="colClip"></th><th data-i18n="colChannel"></th></tr></thead>
+    <tbody id="clipRows"></tbody>
   </table>
 </div>
 
 <script>
+const STRINGS = {
+  vi: {
+    locale: 'vi-VN',
+    title: 'YouTube History — clip đã mở trong nhà',
+    session: 'Phiên đăng nhập',
+    lastPoll: 'Lần poll cuối',
+    today: 'Hôm nay',
+    clipsUnit: 'clip',
+    note: 'Giờ ghi nhận là giờ add-on lần đầu nhìn thấy clip trong lịch sử xem (poll mỗi {minutes} phút), không phải giờ bấm play chính xác. Xem lại cùng một clip có thể không được đếm thêm. Lần poll đầu tiên chỉ làm mốc, không tính các clip cũ vào hôm nay.',
+    btnPoll: 'Poll ngay',
+    btnLogin: 'Đăng nhập / Làm mới phiên',
+    btnCleanup: 'Dọn đợt ghi nhận bất thường',
+    loginHeading: 'Đăng nhập YouTube (tài khoản riêng của gia đình)',
+    loginNote: 'Đăng nhập trong khung dưới đây, xong bấm “Xong”. Add-on không lưu mật khẩu, chỉ giữ phiên đăng nhập trong profile Chromium của add-on.',
+    loginFrameTitle: 'Trình duyệt đăng nhập',
+    btnFinish: 'Xong — lưu phiên & poll thử',
+    btnCancel: 'Huỷ',
+    listHeading: 'Danh sách clip theo ngày',
+    btnLoad: 'Xem',
+    exportCsv: 'Xuất CSV',
+    exportJson: 'Xuất JSON',
+    colTime: 'Giờ thấy',
+    colClip: 'Clip',
+    colChannel: 'Kênh',
+    loading: 'Đang tải…',
+    emptyDay: 'Không có clip nào được ghi nhận ngày này.',
+    sessionOk: 'OK',
+    sessionNeedLogin: 'CẦN ĐĂNG NHẬP LẠI',
+    sessionUnknown: 'Chưa rõ (chưa poll lần nào)',
+    never: 'chưa có',
+    pollNoResult: 'Không có kết quả.',
+    pollOkAt: 'Poll OK lúc {time}',
+    pollOk: 'Poll OK',
+    pollBaseline: ', đã ghi mốc lịch sử (clip cũ không tính vào hôm nay)',
+    pollNew: ', thêm {count} clip mới',
+    pollNoNew: ', không có clip mới',
+    pollAlerts: ' — ⚠️ {count} clip khớp từ khoá nhạy cảm',
+    pollNeedLogin: 'Cần đăng nhập lại: {detail}',
+    pollNeedLoginDefault: 'phiên đăng nhập đã hết hạn.',
+    pollBusy: 'Đang có lượt poll khác chạy, thử lại sau.',
+    pollError: 'Poll lỗi: {detail}',
+    pollErrorUnknown: 'không rõ nguyên nhân',
+    polling: 'Đang poll…',
+    error: 'Lỗi: {detail}',
+    cleanupNone: 'Không có đợt ghi nhận bất thường nào hôm nay (không có phút nào ghi từ 20 clip trở lên).',
+    cleanupConfirm: 'Xoá {count} clip được ghi nhận cùng lúc {minute} hôm nay? Chỉ xoá đúng đợt này, các clip khác giữ nguyên.',
+    cleanupDeleted: 'Đã xoá {count} clip của đợt {minute}.',
+    cleanupNothing: 'Không có gì để dọn.',
+    openingBrowser: 'Đang mở trình duyệt đăng nhập…',
+    savingSession: 'Đang lưu phiên và poll thử…',
+    sessionSaved: 'Đã lưu phiên ({count} cookie). ',
+  },
+  en: {
+    locale: 'en-GB',
+    title: 'YouTube History — clips opened at home',
+    session: 'Login session',
+    lastPoll: 'Last poll',
+    today: 'Today',
+    clipsUnit: 'clips',
+    note: 'Recorded times are when the add-on first saw a clip in the watch history (polling every {minutes} minutes), not the exact play time. Rewatching the same clip may not be counted again. The first poll only sets a baseline; older clips are not counted as today.',
+    btnPoll: 'Poll now',
+    btnLogin: 'Log in / Refresh session',
+    btnCleanup: 'Clean up abnormal batch',
+    loginHeading: 'Log in to YouTube (dedicated family account)',
+    loginNote: 'Log in in the frame below, then click “Done”. The add-on never stores your password; it only keeps the login session in its Chromium profile.',
+    loginFrameTitle: 'Login browser',
+    btnFinish: 'Done — save session & test poll',
+    btnCancel: 'Cancel',
+    listHeading: 'Clips by day',
+    btnLoad: 'View',
+    exportCsv: 'Export CSV',
+    exportJson: 'Export JSON',
+    colTime: 'First seen',
+    colClip: 'Clip',
+    colChannel: 'Channel',
+    loading: 'Loading…',
+    emptyDay: 'No clips were recorded on this day.',
+    sessionOk: 'OK',
+    sessionNeedLogin: 'RE-LOGIN REQUIRED',
+    sessionUnknown: 'Unknown (no poll yet)',
+    never: 'never',
+    pollNoResult: 'No result.',
+    pollOkAt: 'Poll OK at {time}',
+    pollOk: 'Poll OK',
+    pollBaseline: ', history baseline recorded (older clips not counted as today)',
+    pollNew: ', {count} new clip(s) added',
+    pollNoNew: ', no new clips',
+    pollAlerts: ' — ⚠️ {count} clip(s) matched sensitive keywords',
+    pollNeedLogin: 'Re-login required: {detail}',
+    pollNeedLoginDefault: 'the login session has expired.',
+    pollBusy: 'Another poll is already running, try again shortly.',
+    pollError: 'Poll failed: {detail}',
+    pollErrorUnknown: 'unknown reason',
+    polling: 'Polling…',
+    error: 'Error: {detail}',
+    cleanupNone: 'No abnormal batch today (no minute recorded 20 or more clips).',
+    cleanupConfirm: 'Delete {count} clips recorded together at {minute} today? Only this batch is deleted; other clips are kept.',
+    cleanupDeleted: 'Deleted {count} clips from the {minute} batch.',
+    cleanupNothing: 'Nothing to clean up.',
+    openingBrowser: 'Opening the login browser…',
+    savingSession: 'Saving session and running a test poll…',
+    sessionSaved: 'Session saved ({count} cookies). ',
+  },
+};
+
 const $ = id => document.getElementById(id);
+let lang = localStorage.getItem('yh_lang') === 'en' ? 'en' : 'vi';
 let today = null;
-function setMsg(t) { $('msg').textContent = t || ''; }
+let lastStatus = null;
+let lastClips = null;
+let msgRender = null;  // function producing the current message in current language
+
+function t(key, params) {
+  let s = STRINGS[lang][key] || key;
+  if (params) for (const k in params) s = s.split('{' + k + '}').join(params[k]);
+  return s;
+}
+function setMsg(render) {
+  msgRender = render;
+  $('msg').textContent = render ? render() : '';
+}
+function msgKey(key, params) { setMsg(() => t(key, params)); }
+function msgText(text) { setMsg(() => text); }
 
 function formatPollResult(res) {
-  if (!res) return 'Không có kết quả.';
-  const time = res.at ? new Date(res.at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'}) : '';
+  if (!res) return t('pollNoResult');
+  const time = res.at ? new Date(res.at).toLocaleTimeString(t('locale'), {hour:'2-digit', minute:'2-digit'}) : '';
   if (res.status === 'ok') {
-    let t = 'Poll OK' + (time ? ' lúc ' + time : '');
-    if (res.baseline) t += ', đã ghi mốc lịch sử (clip cũ không tính vào hôm nay)';
-    else if (res.new_events > 0) t += ', thêm ' + res.new_events + ' clip mới';
-    else t += ', không có clip mới';
-    if (res.alerts > 0) t += ' — ⚠️ ' + res.alerts + ' clip khớp từ khoá nhạy cảm';
-    return t + '.';
+    let s = time ? t('pollOkAt', {time}) : t('pollOk');
+    if (res.baseline) s += t('pollBaseline');
+    else if (res.new_events > 0) s += t('pollNew', {count: res.new_events});
+    else s += t('pollNoNew');
+    if (res.alerts > 0) s += t('pollAlerts', {count: res.alerts});
+    return s + '.';
   }
-  if (res.status === 'need_login') return 'Cần đăng nhập lại: ' + (res.detail || 'phiên đăng nhập đã hết hạn.');
-  if (res.status === 'busy') return 'Đang có lượt poll khác chạy, thử lại sau.';
-  return 'Poll lỗi: ' + (res.detail || res.status || 'không rõ nguyên nhân');
+  if (res.status === 'need_login')
+    return t('pollNeedLogin', {detail: res.detail || t('pollNeedLoginDefault')});
+  if (res.status === 'busy') return t('pollBusy');
+  return t('pollError', {detail: res.detail || res.status || t('pollErrorUnknown')});
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  $('langVi').className = lang === 'vi' ? 'active' : '';
+  $('langEn').className = lang === 'en' ? 'active' : '';
+  $('title').textContent = t('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  $('btnPoll').textContent = t('btnPoll');
+  $('btnLogin').textContent = t('btnLogin');
+  $('btnCleanup').textContent = t('btnCleanup');
+  $('btnFinish').textContent = t('btnFinish');
+  $('btnCancel').textContent = t('btnCancel');
+  $('btnLoad').textContent = t('btnLoad');
+  $('exportCsv').textContent = t('exportCsv');
+  $('exportJson').textContent = t('exportJson');
+  $('vncFrame').title = t('loginFrameTitle');
+  const minutes = lastStatus ? lastStatus.poll_minutes : 10;
+  $('noteText').textContent = t('note', {minutes});
+  if (msgRender) $('msg').textContent = msgRender();
+  renderStatus();
+  renderClips();
+}
+
+function setLanguage(next) {
+  lang = next;
+  localStorage.setItem('yh_lang', lang);
+  applyLanguage();
+}
+$('langVi').onclick = () => setLanguage('vi');
+$('langEn').onclick = () => setLanguage('en');
+
+function renderStatus() {
+  if (!lastStatus) return;
+  const s = lastStatus;
+  const el = $('session');
+  if (s.session_state === 'OK') { el.textContent = t('sessionOk'); el.className = 'ok'; }
+  else if (s.session_state === 'NEED_LOGIN') { el.textContent = t('sessionNeedLogin'); el.className = 'bad'; }
+  else { el.textContent = t('sessionUnknown'); el.className = ''; }
+  $('sessionDetail').textContent = s.session_detail || '';
+  $('lastPoll').textContent = s.last_poll_at
+    ? new Date(s.last_poll_at).toLocaleString(t('locale')) : t('never');
+  $('todayCount').textContent = s.today_count;
+  $('noteText').textContent = t('note', {minutes: s.poll_minutes});
 }
 
 async function refreshStatus() {
   const r = await fetch('api/status');
   const s = await r.json();
+  lastStatus = s;
   today = s.today;
-  const el = $('session');
-  if (s.session_state === 'OK') { el.textContent = 'OK'; el.className = 'ok'; }
-  else if (s.session_state === 'NEED_LOGIN') { el.textContent = 'CẦN ĐĂNG NHẬP LẠI'; el.className = 'bad'; }
-  else { el.textContent = 'Chưa rõ (chưa poll lần nào)'; el.className = ''; }
-  $('sessionDetail').textContent = s.session_detail || '';
-  $('lastPoll').textContent = s.last_poll_at ? new Date(s.last_poll_at).toLocaleString('vi-VN') : 'chưa có';
-  $('todayCount').textContent = s.today_count;
-  $('pollMinutes').textContent = s.poll_minutes;
+  renderStatus();
   if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
   if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
+}
+
+function renderClips() {
+  const tbody = $('clipRows');
+  tbody.innerHTML = '';
+  if (lastClips === null) {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted"></td></tr>';
+    tbody.querySelector('td').textContent = t('loading');
+    return;
+  }
+  if (!lastClips.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="muted"></td></tr>';
+    tbody.querySelector('td').textContent = t('emptyDay');
+    return;
+  }
+  for (const c of lastClips) {
+    const tr = document.createElement('tr');
+    const time = new Date(c.first_seen_at).toLocaleTimeString(t('locale'), {hour:'2-digit', minute:'2-digit'});
+    tr.innerHTML = '<td></td><td><a target="_blank" rel="noopener"></a></td><td></td>';
+    tr.children[0].textContent = time;
+    const a = tr.querySelector('a');
+    a.href = c.url; a.textContent = c.title;
+    tr.children[2].textContent = c.channel || '';
+    tbody.appendChild(tr);
+  }
 }
 
 async function loadClips() {
@@ -101,22 +289,8 @@ async function loadClips() {
   $('exportJson').href = 'api/export?format=json&date=' + date;
   const r = await fetch('api/clips?date=' + date);
   const data = await r.json();
-  const tbody = $('clipRows');
-  tbody.innerHTML = '';
-  if (!data.clips.length) {
-    tbody.innerHTML = '<tr><td colspan="3" class="muted">Không có clip nào được ghi nhận ngày này.</td></tr>';
-    return;
-  }
-  for (const c of data.clips) {
-    const tr = document.createElement('tr');
-    const time = new Date(c.first_seen_at).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'});
-    tr.innerHTML = '<td></td><td><a target="_blank" rel="noopener"></a></td><td></td>';
-    tr.children[0].textContent = time;
-    const a = tr.querySelector('a');
-    a.href = c.url; a.textContent = c.title;
-    tr.children[2].textContent = c.channel || '';
-    tbody.appendChild(tr);
-  }
+  lastClips = data.clips;
+  renderClips();
 }
 
 function showLoginFrame() {
@@ -127,12 +301,12 @@ function showLoginFrame() {
 }
 
 $('btnPoll').onclick = async () => {
-  $('btnPoll').disabled = true; setMsg('Đang poll…');
+  $('btnPoll').disabled = true; msgKey('polling');
   try {
     const r = await fetch('api/poll', {method: 'POST'});
     const res = await r.json();
-    setMsg(formatPollResult(res));
-  } catch (e) { setMsg('Lỗi: ' + e); }
+    setMsg(() => formatPollResult(res));
+  } catch (e) { msgKey('error', {detail: e}); }
   $('btnPoll').disabled = false;
   refreshStatus(); loadClips();
 };
@@ -143,43 +317,41 @@ $('btnCleanup').onclick = async () => {
     const r = await fetch('api/cleanup/preview');
     const {batch} = await r.json();
     if (!batch) {
-      setMsg('Không có đợt ghi nhận bất thường nào hôm nay (không có phút nào ghi từ 20 clip trở lên).');
-    } else if (confirm('Xoá ' + batch.count + ' clip được ghi nhận cùng lúc ' + batch.minute +
-                       ' hôm nay? Chỉ xoá đúng đợt này, các clip khác giữ nguyên.')) {
+      msgKey('cleanupNone');
+    } else if (confirm(t('cleanupConfirm', {count: batch.count, minute: batch.minute}))) {
       const r2 = await fetch('api/cleanup', {method: 'POST'});
       const res = await r2.json();
-      setMsg(res.deleted
-        ? 'Đã xoá ' + res.deleted + ' clip của đợt ' + res.minute + '.'
-        : 'Không có gì để dọn.');
+      if (res.deleted) msgKey('cleanupDeleted', {count: res.deleted, minute: res.minute});
+      else msgKey('cleanupNothing');
       refreshStatus(); loadClips();
     }
-  } catch (e) { setMsg('Lỗi: ' + e); }
+  } catch (e) { msgKey('error', {detail: e}); }
   $('btnCleanup').disabled = false;
 };
 
 $('btnLogin').onclick = async () => {
-  $('btnLogin').disabled = true; setMsg('Đang mở trình duyệt đăng nhập…');
+  $('btnLogin').disabled = true; msgKey('openingBrowser');
   try {
     const r = await fetch('api/login/start', {method: 'POST'});
     const res = await r.json();
-    if (!r.ok) setMsg('Lỗi: ' + (res.error || r.status));
-    else { setMsg(''); showLoginFrame(); }
-  } catch (e) { setMsg('Lỗi: ' + e); }
+    if (!r.ok) msgKey('error', {detail: res.error || r.status});
+    else { setMsg(null); showLoginFrame(); }
+  } catch (e) { msgKey('error', {detail: e}); }
   $('btnLogin').disabled = false;
 };
 
 $('btnFinish').onclick = async () => {
-  $('btnFinish').disabled = true; setMsg('Đang lưu phiên và poll thử…');
+  $('btnFinish').disabled = true; msgKey('savingSession');
   try {
     const r = await fetch('api/login/finish', {method: 'POST'});
     const res = await r.json();
-    if (!r.ok) setMsg('Lỗi: ' + (res.error || r.status));
+    if (!r.ok) msgKey('error', {detail: res.error || r.status});
     else {
-      setMsg('Đã lưu phiên (' + res.cookies + ' cookie). ' + formatPollResult(res.poll));
+      setMsg(() => t('sessionSaved', {count: res.cookies}) + formatPollResult(res.poll));
       $('loginCard').style.display = 'none';
       $('vncFrame').src = 'about:blank';
     }
-  } catch (e) { setMsg('Lỗi: ' + e); }
+  } catch (e) { msgKey('error', {detail: e}); }
   $('btnFinish').disabled = false;
   refreshStatus(); loadClips();
 };
@@ -192,6 +364,7 @@ $('btnCancel').onclick = async () => {
 };
 
 $('btnLoad').onclick = loadClips;
+applyLanguage();
 refreshStatus();
 setInterval(refreshStatus, 60000);
 </script>

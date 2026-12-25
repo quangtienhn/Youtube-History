@@ -1,5 +1,9 @@
 # HA YouTube History
 
+[Tiếng Việt](#tiếng-việt) | [English](#english)
+
+## Tiếng Việt
+
 Add-on Home Assistant thống kê **các clip YouTube đã mở trong nhà theo ngày**,
 gom từ TV, máy tính và điện thoại Android — miễn là tất cả cùng đăng nhập
 **một tài khoản YouTube riêng** và bật lịch sử xem.
@@ -80,6 +84,10 @@ sẽ kích hoạt event HA `youtube_history_sensitive_clip` và persistent
 notification trong HA. Dùng automation trigger theo event để gửi thông
 báo về điện thoại/Zalo. Chi tiết và automation mẫu: xem DOCS.md của add-on.
 Cảnh báo chậm tối đa một chu kỳ poll và chỉ dựa trên tiêu đề/tên kênh.
+Panel có nút chuyển ngôn ngữ **VI | EN** (mặc định tiếng Việt, nhớ lựa
+chọn); thông báo trong HA hiển thị song ngữ Việt/Anh. Danh sách từ khoá
+mẫu là tiếng Việt, hướng tới trẻ dưới 10 tuổi, sửa/thêm được trong
+tab Configuration của add-on.
 
 ## Bảo mật / riêng tư
 
@@ -90,3 +98,117 @@ Cảnh báo chậm tối đa một chu kỳ poll và chỉ dựa trên tiêu đ�
   được trình duyệt đăng nhập. Cân nhắc tài khoản HA nào được quyền admin.
 - Không mở port của add-on ra internet. Add-on không cần port nào ngoài
   ingress của HA.
+
+---
+
+## English
+
+Home Assistant add-on that tracks **which YouTube clips were opened at
+home, per day**, across TV, computer and Android phone — as long as
+they all sign in to **one dedicated YouTube account** with watch
+history turned on.
+
+> Clip titles cannot be obtained from the router/DNS (YouTube traffic
+> is encrypted HTTPS/QUIC). This add-on reads the **account's watch
+> history** with yt-dlp (`:ythis`) every 10 minutes, compares it with
+> the previous poll to detect new clips, and stores daily statistics
+> (Vietnam time) in SQLite.
+
+### Installation
+
+1. Create a **dedicated Google/YouTube account** for family viewing
+   (do not use your main Gmail). Sign in to that account on the TV,
+   computer and Android devices, and enable **watch history** for it.
+2. In Home Assistant: **Settings → Apps → App store → ⋮ →
+   Repositories**, add this repository URL:
+
+   ```text
+   https://github.com/quangtienhn/Youtube-History
+   ```
+
+   (Replace with your own repo URL if you fork/rename it.)
+3. Install the **YouTube History** add-on from the App store and click
+   **Start**. The Supervisor builds the Dockerfile on the HAOS machine
+   (the first build takes a few minutes because it pulls Chromium).
+4. Open the **YouTube History** panel in the sidebar, click
+   **Đăng nhập / Làm mới phiên** (Log in / Refresh session), sign in
+   to the dedicated YouTube account in the browser frame that appears,
+   then click **Xong — lưu phiên & poll thử** (Done — save session &
+   test poll).
+5. The first poll only sets a **baseline** (older clips are not counted
+   as today). After that the add-on polls automatically every
+   10 minutes (configurable, minimum 5).
+
+Manual install (local add-on): copy the `youtube_history/` folder into
+`/addons/` on the HAOS machine, reload the App store, and install it
+from **Local apps**.
+
+### How it works
+
+- A persistent Chromium profile lives in the add-on's `/data/profile`.
+  You log in manually once through a noVNC view proxied via **HA
+  ingress** (you must be logged in to HA to open it; VNC binds to
+  localhost inside the container only, no port is exposed to the
+  LAN/internet).
+- The add-on **never stores your password**. It only keeps the login
+  session in the profile and exports YouTube/Google cookies to
+  `/data/cookies.txt` (mode 600) for yt-dlp.
+- When cookies expire, the add-on opens headless Chromium with the
+  same profile to refresh them and polls again. Only if Google demands
+  a login/captcha does it switch to **RE-LOGIN REQUIRED** and send one
+  notification in HA.
+- `backup_exclude` keeps the profile, cookies and snapshots out of HA
+  backups: the login session never ends up in a backup file. After a
+  restore you log in once more. The SQLite statistics are backed up.
+
+### Limitations — read before trusting the numbers
+
+- Recorded times are **when the add-on first saw the clip** in the
+  history (off by up to one poll interval, 10 minutes by default),
+  not the exact play time.
+- There is **no** exact play count, watch duration, or which device
+  opened a clip. Rewatching the same clip may not be counted again.
+- Clips watched while not signed in to the dedicated account, with
+  watch history off, or more clips than the history depth fetched per
+  poll (`history_depth`, default 200 — e.g. fast Shorts scrolling)
+  will be missed.
+- This is an unofficial path (yt-dlp + session cookies). YouTube
+  server-side changes can break the add-on until yt-dlp/the add-on is
+  updated. An account used this way risks being challenged or locked
+  by Google — that is why a dedicated account is required, never your
+  main one.
+
+### Configuration
+
+| Option | Default | Meaning |
+|---|---|---|
+| `poll_minutes` | 10 | History poll interval (minutes, minimum 5) |
+| `history_depth` | 200 | Most recent history entries fetched per poll |
+| `sensitive_alert_enabled` | true | Sensitive-clip keyword alerts |
+| `sensitive_keywords` | 40 preset keywords | Alert keywords (children under 10), editable in Configuration |
+| `exclude_keywords` | 5 preset keywords | Exclude keywords; a match suppresses the alert |
+
+### Sensitive-clip alerts
+
+A new clip whose title/channel matches a Vietnamese keyword
+(diacritics-insensitive) fires the HA event
+`youtube_history_sensitive_clip` and a persistent notification in HA.
+Use an automation triggered by that event to notify your phone/Zalo.
+See the add-on's DOCS.md for details and a sample automation. Alerts
+lag by up to one poll interval and rely only on title/channel name.
+The panel has a **VI | EN** language toggle (Vietnamese by default,
+choice remembered); HA notifications are shown bilingually
+(Vietnamese/English). The preset keywords are Vietnamese, aimed at
+children under 10, and can be edited/extended in the add-on's
+Configuration tab.
+
+### Security / privacy
+
+- Use only a dedicated family YouTube account; enable 2FA on it and
+  keep the second factor on your phone.
+- The browser profile in the add-on is equivalent to a live login
+  session: anyone who can open the add-on panel (logged in to HA) can
+  see the statistics and open the login browser. Consider which HA
+  accounts get admin rights.
+- Do not expose any add-on port to the internet. The add-on needs no
+  port besides HA ingress.

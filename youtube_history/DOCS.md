@@ -1,10 +1,15 @@
-# YouTube History — tài liệu add-on
+# YouTube History — tài liệu add-on / add-on documentation
+
+[Tiếng Việt](#tiếng-việt) | [English](#english)
+
+## Tiếng Việt
 
 Thống kê clip YouTube đã mở trong nhà theo ngày, từ lịch sử xem của một
 tài khoản YouTube riêng dùng chung cho TV / máy tính / Android. Có cảnh
 báo clip "nhạy cảm" theo từ khoá tiếng Việt, hướng tới trẻ dưới 10 tuổi.
+Repository: https://github.com/quangtienhn/Youtube-History
 
-## Chuẩn bị
+### Chuẩn bị
 
 1. Tạo tài khoản Google/YouTube riêng cho gia đình, bật 2FA.
 2. Đăng nhập tài khoản đó trên mọi thiết bị xem YouTube, bật lịch sử xem.
@@ -16,7 +21,7 @@ Lần poll đầu tiên là mốc: các clip đã có trong lịch sử không b
 hôm nay và không kích hoạt cảnh báo từ khoá. Các clip mở sau đó sẽ xuất
 hiện trong danh sách theo ngày.
 
-## Cấu hình
+### Cấu hình
 
 | Option | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -38,7 +43,7 @@ nay. Nếu lịch sử bị xoá hoặc add-on tắt rất lâu tới mức khô
 chung nào với lần poll trước, lần poll đó chỉ đặt lại mốc và không ghi
 clip nào.
 
-## Cảnh báo clip nhạy cảm
+### Cảnh báo clip nhạy cảm
 
 Khi một clip mới ghi nhận có tiêu đề hoặc tên kênh khớp từ khoá, add-on:
 
@@ -79,7 +84,7 @@ không chặn được clip đang phát; chỉ khớp tiêu đề/tên kênh, n�
 tiếng Anh, tiếng lóng ngoài danh sách, hoặc nội dung nhạy cảm mà tiêu đề
 vô hại sẽ lọt; xem lại clip đã nằm trong snapshot gần nhất không báo lại.
 
-## Dọn đợt ghi nhận bất thường
+### Dọn đợt ghi nhận bất thường
 
 Nếu một lần poll ghi nhận hàng loạt clip cũ vào hôm nay (lỗi của bản
 trước v0.2.1 khi tăng `history_depth`), mở panel và bấm **Dọn đợt ghi
@@ -88,17 +93,22 @@ nếu từ 20 clip trở lên, hộp xác nhận hiện số lượng và giờ 
 trước khi xoá. Chỉ đúng đợt đó bị xoá, các clip khác giữ nguyên. Không
 có đợt nào đạt ngưỡng thì add-on báo không có gì để dọn.
 
+Panel có nút chuyển ngôn ngữ **VI | EN** ở góc trên (mặc định tiếng
+Việt, nhớ lựa chọn trong trình duyệt); thông báo trong HA hiển thị
+song ngữ Việt/Anh. Tên tuỳ chọn trong tab Configuration hiển thị theo
+ngôn ngữ của Home Assistant (bản dịch en/vi kèm theo add-on).
+
 Tên kênh được lấy qua YouTube oEmbed cho từng clip mới và tự bù dần cho
 các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
 
-## Trạng thái phiên
+### Trạng thái phiên
 
 - **OK**: poll gần nhất thành công.
 - **CẦN ĐĂNG NHẬP LẠI**: cookie/profile đã chết hoặc Google đòi xác minh.
   Add-on gửi một thông báo trong HA (không spam). Mở panel, bấm
   **Đăng nhập / Làm mới phiên**, đăng nhập lại, bấm **Xong**.
 
-## Dữ liệu & backup
+### Dữ liệu & backup
 
 - `/data/stats.db` (SQLite): sự kiện clip theo ngày — được backup cùng HA.
 - `/data/profile`, `/data/cookies.txt`, `/data/snapshots`: bị loại khỏi
@@ -106,9 +116,149 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-## Giới hạn
+### Giới hạn
 
 Giờ ghi nhận là giờ add-on lần đầu thấy clip (sai số tới một chu kỳ poll).
 Không có số lần play chính xác, thời lượng xem, hay thiết bị phát.
 Xem lại cùng một clip có thể không đếm thêm. Đây là cơ chế không chính
 thức (yt-dlp + cookie), có thể gãy khi YouTube thay đổi.
+
+---
+
+## English
+
+Daily statistics of YouTube clips opened at home, from the watch
+history of one dedicated YouTube account shared by TV / computer /
+Android. Includes "sensitive clip" alerts based on Vietnamese
+keywords, aimed at children under 10.
+Repository: https://github.com/quangtienhn/Youtube-History
+
+### Preparation
+
+1. Create a dedicated family Google/YouTube account, enable 2FA.
+2. Sign in to that account on every device that watches YouTube and
+   turn on watch history.
+3. Install and Start the add-on, open the **YouTube History** panel in
+   the HA sidebar.
+4. Click **Đăng nhập / Làm mới phiên** (Log in / Refresh session),
+   sign in inside the browser frame, then click **Xong — lưu phiên &
+   poll thử** (Done — save session & test poll).
+
+The first poll is a baseline: clips already in the history are not
+counted as today and do not trigger keyword alerts. Clips opened
+afterwards appear in the per-day list.
+
+### Configuration
+
+| Option | Default | Meaning |
+|---|---|---|
+| `poll_minutes` | 10 | History poll interval (minutes, 5-1440) |
+| `history_depth` | 200 | Most recent history entries per poll (10-500) |
+| `sensitive_alert_enabled` | true | Enable/disable sensitive-keyword alerts |
+| `sensitive_keywords` | 40 preset keywords | Alert keyword list, edit/extend in the add-on Configuration tab |
+| `exclude_keywords` | 5 preset keywords | Exclude keywords: a match suppresses the alert |
+
+Polling every 5 or 10 minutes is not a load problem for HA/the host:
+each poll is one lightweight yt-dlp request. The real limit is how
+much Google scrutinises the login session/cookies, so do not poll
+more often than every 5 minutes. Shorter intervals alert sooner and
+miss fewer clips while scrolling Shorts.
+
+Changing `history_depth` (up or down) is safe since v0.2.1: the
+add-on only records new clips at the top of the history, before the
+first already-known clip, so older clips newly entering the history
+window when depth is raised are not counted as today. If the history
+is cleared, or the add-on is off so long that no clip overlaps with
+the previous poll, that poll only resets the baseline and records
+nothing.
+
+### Sensitive-clip alerts
+
+When a newly recorded clip's title or channel name matches a keyword,
+the add-on:
+
+- Fires the HA event `youtube_history_sensitive_clip` with data
+  `video_id`, `title`, `channel`, `url`, `keyword`, `seen_at`.
+- Sends a persistent notification in HA (notification bell) with the
+  clip title, matched keyword and link.
+
+Keyword matching ignores diacritics: "kinh dị", "kinh di" and
+"KINH DỊ" all match each other, including đ/d. The presets target
+children under 10 (18+, người lớn, khỏa thân, cờ bạc, ma túy, kinh dị,
+bạo lực, lừa đảo...); edit them directly in the add-on Configuration
+tab and restart the add-on after saving. `exclude_keywords` removes
+false positives, e.g. "ma sói" (the Werewolf board game), "súng nước"
+(water gun), "kiếm gỗ" (wooden sword).
+
+Sample automation that notifies your phone:
+
+```yaml
+alias: Sensitive YouTube clip alert
+trigger:
+  - platform: event
+    event_type: youtube_history_sensitive_clip
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      title: "Sensitive clip just opened"
+      message: >
+        {{ trigger.event.data.title }}
+        (matched keyword: {{ trigger.event.data.keyword }})
+        {{ trigger.event.data.url }}
+```
+
+Replace `notify.mobile_app_your_phone` with your real notification
+service (HA mobile app, Zalo bot, TTS...).
+
+Alert limitations: delayed by up to one poll interval after the clip
+is opened and cannot block a clip that is playing; matching uses only
+title/channel name, so English titles, slang outside the list, or
+sensitive content with an innocent title will slip through;
+rewatching a clip already in the recent snapshot does not alert
+again.
+
+### Cleaning up an abnormal batch
+
+If one poll recorded a flood of old clips as today (the pre-v0.2.1 bug
+when raising `history_depth`), open the panel and click **Dọn đợt ghi
+nhận bất thường** (Clean up abnormal batch). The add-on finds the
+minute today with the most recorded clips; if it has 20 or more, a
+confirmation dialog shows the count and time for you to approve
+before deleting. Only that batch is deleted, other clips are kept.
+If no batch reaches the threshold, the add-on reports there is
+nothing to clean up.
+
+The panel has a **VI | EN** language toggle at the top (Vietnamese by
+default, choice remembered in the browser); HA notifications are
+bilingual Vietnamese/English. Option names in the Configuration tab
+follow the Home Assistant language (en/vi translations ship with the
+add-on).
+
+Channel names are fetched via YouTube oEmbed for each new clip and
+backfilled gradually for older clips still missing a channel (up to
+50 clips per poll).
+
+### Session status
+
+- **OK**: the most recent poll succeeded.
+- **CẦN ĐĂNG NHẬP LẠI / RE-LOGIN REQUIRED**: the cookie/profile died
+  or Google demands verification. The add-on sends one notification
+  in HA (no spam). Open the panel, click **Đăng nhập / Làm mới
+  phiên**, log in again, click **Xong** (Done).
+
+### Data & backup
+
+- `/data/stats.db` (SQLite): clip events per day — backed up with HA.
+- `/data/profile`, `/data/cookies.txt`, `/data/snapshots`: excluded
+  from backups (`backup_exclude`). After restoring HA you log in once
+  more; old statistics remain.
+- Chromium cache is limited to 50MB so the profile does not grow
+  unbounded.
+
+### Limitations
+
+Recorded times are when the add-on first saw the clip (off by up to
+one poll interval). There is no exact play count, watch duration, or
+playback device. Rewatching the same clip may not be counted again.
+This is an unofficial mechanism (yt-dlp + cookies) and can break when
+YouTube changes.

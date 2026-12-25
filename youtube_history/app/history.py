@@ -60,7 +60,7 @@ def parse_ytdlp_history(raw: str | bytes | dict) -> list[Clip]:
         clips.append(
             Clip(
                 video_id=video_id,
-                title=str(entry.get("title") or "(không có tiêu đề)").strip(),
+                title=str(entry.get("title") or "(không có tiêu đề / no title)").strip(),
                 channel=str(entry.get("channel") or entry.get("uploader") or "").strip(),
                 url=url,
                 duration=float(duration) if isinstance(duration, (int, float)) else None,
