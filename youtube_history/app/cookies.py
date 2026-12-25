@@ -1,5 +1,8 @@
-"""Convert CDP cookies to Netscape cookies.txt format for yt-dlp."""
+"""Convert CDP cookies to Netscape cookies.txt format for yt-dlp,
+and parse that file back into CDP cookie params for injection."""
 from __future__ import annotations
+
+import time
 
 # Only keep cookies yt-dlp needs for YouTube history.
 _ALLOWED_SUFFIXES = (".youtube.com", ".google.com", "youtube.com", "google.com")
@@ -50,3 +53,73 @@ def count_cookie_lines(netscape_text: str) -> int:
         for line in netscape_text.splitlines()
         if line.strip() and not line.startswith("# Netscape") and not line.startswith("# Generated")
     )
+
+
+def parse_netscape_cookies(text: str, now: float | None = None):
+    """Parse cookies.txt into CDP Network.setCookies params.
+
+    Returns (params, stats). Only google/youtube cookies are kept
+    (same allowlist as export). Expired cookies are skipped and
+    counted; session cookies (expires 0) omit `expires` so Chromium
+    treats them as session cookies. Prefix rules: __Secure- forces
+    secure; __Host- forces secure + path "/" and no Domain
+    attribute (url only). Values stay inside the params — callers
+    must never log or surface them; stats carry counts only.
+    """
+    now = time.time() if now is None else now
+    params: list[dict] = []
+    stats = {"parsed": 0, "skipped": 0, "expired": 0}
+    for raw_line in (text or "").splitlines():
+        line = raw_line.rstrip("\r\n")
+        if not line.strip():
+            continue
+        http_only = False
+        if line.startswith("#HttpOnly_"):
+            http_only = True
+            line = line[len("#HttpOnly_"):]
+        elif line.startswith("#"):
+            continue  # comment/header
+        fields = line.split("\t", 6)
+        if len(fields) != 7:
+            stats["skipped"] += 1
+            continue
+        domain, _sub, path, secure_s, expires_s, name, value = fields
+        domain = domain.strip()
+        name = name.strip()
+        if not name or not domain or not _allowed(domain):
+            stats["skipped"] += 1
+            continue
+        try:
+            expires = int(float(expires_s)) if expires_s.strip() else 0
+        except ValueError:
+            stats["skipped"] += 1
+            continue
+        if expires > 0 and expires <= now:
+            stats["expired"] += 1
+            continue
+        host = domain.lstrip(".").lower()
+        path = path.strip() or "/"
+        if not path.startswith("/"):
+            path = "/" + path
+        secure = secure_s.strip().upper() == "TRUE"
+        param: dict = {
+            "name": name,
+            "value": value,
+            "url": f"https://{host}/",
+            "path": path,
+            "secure": secure,
+            "httpOnly": http_only,
+        }
+        if name.startswith("__Host-"):
+            # __Host- prefix: Secure, Path=/, no Domain attribute.
+            param["secure"] = True
+            param["path"] = "/"
+        elif name.startswith("__Secure-"):
+            param["secure"] = True
+        if domain.startswith(".") and not name.startswith("__Host-"):
+            param["domain"] = domain.lower()
+        if expires > 0:
+            param["expires"] = expires
+        params.append(param)
+        stats["parsed"] += 1
+    return params, stats

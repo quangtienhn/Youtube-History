@@ -107,6 +107,37 @@ class HeadedPageModeTest(unittest.TestCase):
         self.assertNotIn("--headless=new", spawned[1][0])
         self.assertEqual(spawned[1][1]["DISPLAY"], DISPLAY)
 
+    def test_before_navigate_runs_before_first_navigation(self):
+        manager = make_manager()
+        spawned, navigated, order = [], [], []
+        stub_browser(manager, spawned, navigated)
+        orig_navigate = None
+
+        async def before(call):
+            order.append(("before", list(navigated)))
+            await call("Network.enable")
+            await call("Network.setCookies", {"cookies": []})
+
+        async def handler(call):
+            order.append(("handler", list(navigated)))
+            return "done"
+
+        orig_sleep = asyncio.sleep
+
+        async def fast_sleep(_seconds):
+            await orig_sleep(0)
+
+        asyncio.sleep = fast_sleep
+        try:
+            result = asyncio.run(manager.with_headed_page(
+                MYACTIVITY_URL, handler, before_navigate=before))
+        finally:
+            asyncio.sleep = orig_sleep
+        self.assertEqual(result, "done")
+        # Injection hook saw no navigation yet; handler saw it done.
+        self.assertEqual(order, [("before", []),
+                                 ("handler", [MYACTIVITY_URL])])
+
     def test_busy_when_login_running(self):
         manager = make_manager()
         manager.mode = BrowserMode.LOGIN

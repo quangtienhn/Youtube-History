@@ -53,12 +53,13 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.5):** nút **Thử trích xuất My Activity (thử
+- **Thử nghiệm (0.5.6):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
-  trên màn hình ảo Xvfb, mở YouTube history trước rồi mới vào
-  My Activity trong cùng phiên (headed vào thẳng My Activity vẫn
-  bị trang chào "Welcome to My Activity" trên máy thật
-  2026-12-25; luồng thủ công YouTube-trước thì hiện danh sách),
+  trên màn hình ảo Xvfb, tiêm cookie đã xuất (`cookies.txt` —
+  phiên trong profile chết giữa các lần mở tự động trong khi file
+  cookie vẫn poll tốt, kiểm chứng 2026-12-25) vào Chromium trước
+  điều hướng đầu tiên, mở YouTube history trước rồi mới vào
+  My Activity trong cùng phiên,
   đọc
   các lượt xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu
   trong panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới
@@ -200,13 +201,14 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.5):** the panel button **Try My Activity
+- **Experimental (0.5.6):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it runs
-  headed on a virtual Xvfb display, opens YouTube history first
-  and then My Activity in the same session (headed direct
-  navigation to My Activity still got the "Welcome to My
-  Activity" shell on the real machine, 2026-12-25; the manual
-  YouTube-first flow renders the list), reads watches since
+  headed on a virtual Xvfb display, injects the exported
+  cookies (`cookies.txt` — the profile session dies between
+  automated launches while the cookie file still polls fine,
+  verified 2026-12-25) into Chromium before the first
+  navigation, opens YouTube history first and then My Activity
+  in the same session, reads watches since
   yesterday with exact watch times,
   and shows a sample in the panel. Nothing is written to
   statistics and there is no schedule yet; one attempt only,
