@@ -53,7 +53,7 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.0):** nút **Thử trích xuất My Activity (thử
+- **Thử nghiệm (0.5.1):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: mở trang
   My Activity của Google bằng profile đã đăng nhập, đọc các lượt
   xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu trong
@@ -188,7 +188,7 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.0):** the panel button **Try My Activity
+- **Experimental (0.5.1):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it opens
   Google's My Activity page with the logged-in profile, reads
   watches since yesterday with exact watch times, and shows a

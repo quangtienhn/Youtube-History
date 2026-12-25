@@ -44,7 +44,8 @@ OVERALL_TIMEOUT_S = 90.0
 MAX_SCROLL_STEPS = 10
 MAX_ROWS = 500
 COOLDOWN_S = 600.0
-_INITIAL_WAIT_S = 5.0
+_CONTENT_WAIT_S = 15.0  # poll DOM until watch links appear (bounded)
+_CONTENT_POLL_S = 1.0
 _SCROLL_WAIT_S = 2.5
 
 
@@ -157,25 +158,71 @@ def _safe_date(year: int, month: int, day: int) -> date | None:
         return None
 
 
+_DATE_IN_TEXT_RES = [
+    re.compile(r"\b(hôm nay|hôm qua|today|yesterday)\b", re.I),
+    re.compile(r"\b\d{1,2}\s+(?:thg|tháng)\s+\d{1,2}(?:\s+năm)?[,\s]+\d{4}\b", re.I),
+    re.compile(
+        r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+"
+        r"\d{1,2},?\s+\d{4}\b", re.I),
+    re.compile(
+        r"\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
+        r"[a-z]*\.?\s+\d{4}\b", re.I),
+    re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b"),
+]
+
+
+def find_date_in_text(text: str, today: date) -> date | None:
+    """Fallback: find a date pattern inside longer ancestor text.
+
+    Used when the date is not in a heading element we recognised but
+    appears somewhere in the card's surrounding text. Only the same
+    formats parse_date_header covers; anything else stays None.
+    """
+    if not text:
+        return None
+    for pattern in _DATE_IN_TEXT_RES:
+        m = pattern.search(str(text))
+        if m:
+            parsed = parse_date_header(m.group(0), today)
+            if parsed is not None:
+                return parsed
+    return None
+
+
 _TIME_RE = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm|sa|ch)?", re.I)
 
 
 def parse_time_text(text: str) -> dtime | None:
-    """First HH:MM in text; handles 24h, AM/PM and VI SA/CH markers."""
+    """Watch time HH:MM in text; handles 24h, AM/PM and VI SA/CH.
+
+    Card text can also contain a video duration ("5:03") before the
+    watch time ("12:48 · Chi tiết"), so a match followed by a detail
+    marker or carrying AM/PM/SA/CH wins over a bare first match.
+    """
     if not text:
         return None
-    m = _TIME_RE.search(str(text))
-    if not m:
+    text = str(text)
+    candidates = []
+    for m in _TIME_RE.finditer(text):
+        hour, minute = int(m.group(1)), int(m.group(2))
+        marker = (m.group(4) or "").lower()
+        if marker in ("pm", "ch") and hour < 12:
+            hour += 12
+        elif marker in ("am", "sa") and hour == 12:
+            hour = 0
+        if hour > 23 or minute > 59:
+            continue
+        tail = text[m.end():m.end() + 24].lower()
+        score = 0
+        if marker:
+            score += 2
+        if "chi tiết" in tail or "details" in tail or "·" in tail[:4]:
+            score += 3
+        candidates.append((score, dtime(hour, minute)))
+    if not candidates:
         return None
-    hour, minute = int(m.group(1)), int(m.group(2))
-    marker = (m.group(4) or "").lower()
-    if marker in ("pm", "ch") and hour < 12:
-        hour += 12
-    elif marker in ("am", "sa") and hour == 12:
-        hour = 0
-    if hour > 23 or minute > 59:
-        return None
-    return dtime(hour, minute)
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    return candidates[0][1]
 
 
 _TITLE_PREFIXES = ("đã xem ", "watched ")
@@ -190,24 +237,50 @@ def clean_title(text: str) -> str:
     return title
 
 
-def rows_from_raw(raw_rows, today: date) -> list[WatchRow]:
-    """Filter/parse raw DOM rows into watch rows (searches dropped)."""
+DROP_REASONS = (
+    "not_watch_link", "no_date_header", "unparseable_date",
+    "no_time", "older_than_cutoff", "duplicate",
+)
+
+
+def analyze_raw(raw_rows, today: date, cutoff: datetime | None = None):
+    """Filter/parse raw DOM rows; also count drops by reason.
+
+    The first real run returned 0 rows with no clue which stage
+    failed, so every dropped watch anchor is accounted for here and
+    surfaced in the panel debug line. Watch anchors whose date
+    cannot be associated are counted (no_date_header /
+    unparseable_date) instead of vanishing silently.
+    """
     rows: list[WatchRow] = []
+    dropped = {reason: 0 for reason in DROP_REASONS}
     seen: set[tuple[str, datetime]] = set()
     for raw in raw_rows or []:
         if not isinstance(raw, dict):
+            dropped["not_watch_link"] += 1
             continue
         video_id = video_id_from_url(str(raw.get("href", "")))
         if not video_id:
-            continue  # search row or non-video link
-        day = parse_date_header(str(raw.get("date_header", "")), today)
+            dropped["not_watch_link"] += 1  # search row or non-video link
+            continue
+        header = str(raw.get("date_header", "") or "")
+        day = parse_date_header(header, today)
+        if day is None:
+            day = find_date_in_text(str(raw.get("date_text", "") or ""), today)
+        if day is None:
+            dropped["unparseable_date" if header.strip() else "no_date_header"] += 1
+            continue
         tod = parse_time_text(str(raw.get("time_text", "")))
-        if day is None or tod is None:
+        if tod is None:
+            dropped["no_time"] += 1
             continue
         watched_at = datetime.combine(day, tod)
+        if cutoff is not None and watched_at < cutoff:
+            dropped["older_than_cutoff"] += 1
         key = (video_id, watched_at)
         if key in seen:
-            continue  # same card re-read after scrolling
+            dropped["duplicate"] += 1  # same card re-read after scrolling
+            continue
         seen.add(key)
         rows.append(
             WatchRow(
@@ -218,7 +291,41 @@ def rows_from_raw(raw_rows, today: date) -> list[WatchRow]:
             )
         )
     rows.sort(key=lambda r: r.watched_at, reverse=True)
-    return rows
+    return rows, dropped
+
+
+def rows_from_raw(raw_rows, today: date) -> list[WatchRow]:
+    """Filter/parse raw DOM rows into watch rows (searches dropped)."""
+    return analyze_raw(raw_rows, today)[0]
+
+
+def sanitize_url(url: str) -> str:
+    """Scheme+host+path only: debug output must never carry query
+    strings (they can contain session-ish tokens)."""
+    try:
+        parsed = urlparse(url or "")
+    except ValueError:
+        return ""
+    if not parsed.hostname:
+        return (parsed.path or "")[:120]
+    return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"[:160]
+
+
+def build_debug(payload: dict, dropped: dict) -> dict:
+    """Compact, token-free diagnostics for the panel debug line."""
+    payload = payload or {}
+    headings = payload.get("headings") or []
+    return {
+        "url": sanitize_url(str(payload.get("url", ""))),
+        "page_title": str(payload.get("title", ""))[:80],
+        "total_anchors": int(payload.get("total_anchors") or 0),
+        "watch_links": int(payload.get("watch_links") or 0),
+        "heading_count": int(payload.get("heading_count") or len(headings)),
+        "headings": [str(h)[:60] for h in headings[:5]],
+        "body_text_length": int(payload.get("body_text_length") or 0),
+        "consent_present": bool(payload.get("consent_present")),
+        "dropped": {r: int(dropped.get(r, 0)) for r in DROP_REASONS},
+    }
 
 
 def reached_cutoff(rows: list[WatchRow], cutoff: datetime) -> bool:
@@ -264,37 +371,96 @@ class Cooldown:
 # ----------------------------------------------------------------------
 # DOM extraction script (generic; real structure unverified)
 # ----------------------------------------------------------------------
+_WATCH_LINK_JS = r"""
+  const isWatchHref = href => {
+    try {
+      const u = new URL(href);
+      const host = u.hostname.toLowerCase();
+      if (host === 'youtu.be') return u.pathname.length > 1;
+      if (!host.endsWith('youtube.com')) return false;
+      return u.pathname === '/watch' ||
+        u.pathname.startsWith('/shorts/') ||
+        u.pathname.startsWith('/live/');
+    } catch (e) { return false; }
+  };
+"""
+
+_PROBE_JS = r"""
+JSON.stringify((() => {
+""" + _WATCH_LINK_JS + r"""
+  let watch = 0;
+  document.querySelectorAll('a[href]').forEach(a => {
+    if (isWatchHref(a.href)) watch++;
+  });
+  return {
+    url: location.href,
+    title: document.title,
+    watch_links: watch,
+    has_password: !!document.querySelector('input[type="password"]'),
+    has_captcha: !!document.querySelector(
+      'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
+  };
+})())
+"""
+
 _EXTRACT_JS = r"""
 JSON.stringify((() => {
-  const timeRe = /\d{1,2}:\d{2}/;
-  const headerRe = /(hôm nay|hôm qua|today|yesterday|thg\s+\d|tháng\s+\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\d{1,2}\/\d{1,2}\/\d{4})/i;
+""" + _WATCH_LINK_JS + r"""
+  const headerRe = /(hôm nay|hôm qua|today|yesterday|thg\s+\d|tháng\s+\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
+  // Date headers may not be heading tags on the real page: accept any
+  // short leaf-ish element whose whole text looks like a date and
+  // which contains no watch link.
   const headers = [];
-  document.querySelectorAll('h1,h2,h3,h4,[role="heading"]').forEach(el => {
-    const text = (el.innerText || '').trim();
-    if (text && text.length < 80 && headerRe.test(text)) headers.push({el, text});
+  const seenHeaderEls = new Set();
+  document.querySelectorAll(
+      'h1,h2,h3,h4,[role="heading"],div,span,p').forEach(el => {
+    if (seenHeaderEls.has(el)) return;
+    const text = (el.innerText || '').trim().replace(/\s+/g, ' ');
+    if (!text || text.length > 60 || !headerRe.test(text)) return;
+    if (el.querySelector('a[href]')) return;
+    // Prefer the outermost short element; skip if an ancestor was taken.
+    for (const h of headers) if (h.el.contains(el)) return;
+    seenHeaderEls.add(el);
+    headers.push({el, text});
   });
   function dateHeaderFor(node) {
     let best = '';
     for (const h of headers) {
       const pos = h.el.compareDocumentPosition(node);
       if (pos & Node.DOCUMENT_POSITION_FOLLOWING) best = h.text;
-      else break;
     }
     return best;
   }
+  const dateSnippetRe = /(hôm nay|hôm qua|today|yesterday|\d{1,2}\s+(thg|tháng)\s+\d{1,2}([,\s]+năm)?[,\s]+\d{4}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
   const rows = [];
-  const anchors = document.querySelectorAll(
-    'a[href*="youtube.com/watch"], a[href*="youtu.be/"], a[href*="/shorts/"], a[href*="/results"]');
-  anchors.forEach(a => {
-    let card = a, timeText = '', channel = '';
-    for (let depth = 0; depth < 8 && card; depth++) {
+  let totalAnchors = 0, watchLinks = 0;
+  document.querySelectorAll('a[href]').forEach(a => {
+    totalAnchors++;
+    if (!isWatchHref(a.href) &&
+        !a.href.includes('/results')) return;
+    if (isWatchHref(a.href)) watchLinks++;
+    let card = a, timeText = '', channel = '', dateText = '';
+    for (let depth = 0; depth < 12 && card; depth++) {
       const text = card.innerText || '';
-      const m = text.match(timeRe);
-      if (m && text.length < 800) {
-        timeText = m[0];
-        const ch = card.querySelector('a[href*="/channel/"], a[href*="/@"]');
-        if (ch) channel = (ch.innerText || '').trim();
-        break;
+      if (text.length < 2500) {
+        if (!timeText) {
+          // Prefer "HH:MM · Chi tiết/Details" over a duration "5:03".
+          const detailed = text.match(
+            /\d{1,2}:\d{2}\s*(am|pm|sa|ch)?\s*[·•]\s*(chi tiết|details)/i);
+          const marked = text.match(/\d{1,2}:\d{2}\s*(am|pm|sa|ch)\b/i);
+          const any = text.match(/\d{1,2}:\d{2}/);
+          const m = detailed || marked || any;
+          if (m) timeText = m[0];
+        }
+        if (!dateText) {
+          const dm = text.match(dateSnippetRe);
+          if (dm) dateText = dm[0];
+        }
+        if (!channel) {
+          const ch = card.querySelector('a[href*="/channel/"], a[href*="/@"]');
+          if (ch) channel = (ch.innerText || '').trim();
+        }
+        if (timeText && dateText && channel) break;
       }
       card = card.parentElement;
     }
@@ -303,21 +469,49 @@ JSON.stringify((() => {
       title: (a.innerText || a.textContent || '').trim(),
       channel: channel,
       date_header: dateHeaderFor(a),
+      date_text: dateText,
       time_text: timeText,
     });
   });
+  const bodyText = document.body ? (document.body.innerText || '') : '';
+  const consentPresent = !!document.querySelector(
+      '[aria-label*="consent" i], [aria-label*="đồng ý" i], form[action*="consent"]') ||
+    /(trước khi tiếp tục|before you continue|accept all|chấp nhận tất cả)/i
+      .test(bodyText.slice(0, 4000));
   return {
     url: location.href,
     title: document.title,
     has_password: !!document.querySelector('input[type="password"]'),
     has_captcha: !!document.querySelector(
       'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
+    total_anchors: totalAnchors,
+    watch_links: watchLinks,
+    heading_count: headers.length,
+    headings: headers.slice(0, 5).map(h => h.text),
+    body_text_length: bodyText.length,
+    consent_present: consentPresent,
     rows: rows.slice(0, 1000),
   };
 })())
 """
 
-_SCROLL_JS = "window.scrollTo(0, document.body.scrollHeight); 'scrolled'"
+_SCROLL_JS = r"""
+JSON.stringify((() => {
+  const before = document.documentElement.scrollHeight;
+  window.scrollTo(0, document.body ? document.body.scrollHeight : before);
+  // My Activity may scroll an inner container instead of the window.
+  let best = null, bestArea = 0;
+  document.querySelectorAll('div,main,section').forEach(el => {
+    if (el.scrollHeight > el.clientHeight + 200) {
+      const area = el.clientWidth * el.clientHeight;
+      if (area > bestArea) { bestArea = area; best = el; }
+    }
+  });
+  let scrolledElement = false;
+  if (best) { best.scrollTop = best.scrollHeight; scrolledElement = true; }
+  return {window_height: before, scrolled_element: scrolledElement};
+})())
+"""
 
 
 async def _evaluate(call, expression: str):
@@ -380,13 +574,37 @@ class MyActivityExtractor:
         )
         return result
 
+    async def _wait_for_content(self, call) -> dict:
+        """Poll the DOM until watch links appear (bounded), instead of
+        a fixed sleep that may extract before the page renders.
+        Returns the last probe payload (also used for challenge
+        detection before any extraction)."""
+        deadline = time.monotonic() + _CONTENT_WAIT_S
+        probe: dict = {}
+        while True:
+            probe = json.loads(await _evaluate(call, _PROBE_JS) or "{}")
+            if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
+                return probe
+            if int(probe.get("watch_links") or 0) > 0:
+                return probe
+            if time.monotonic() >= deadline:
+                return probe
+            await asyncio.sleep(_CONTENT_POLL_S)
+
     async def _extract(self, call, today: date, cutoff: datetime) -> dict:
-        await asyncio.sleep(_INITIAL_WAIT_S)
+        probe = await self._wait_for_content(call)
         rows: list[WatchRow] = []
+        dropped = {reason: 0 for reason in DROP_REASONS}
+        payload: dict = {}
         scroll_steps = 0
         stale_rounds = 0
         while True:
-            payload = json.loads(await _evaluate(call, _EXTRACT_JS) or "{}")
+            if scroll_steps == 0 and detect_challenge(
+                probe.get("url", ""), probe.get("title", ""), probe
+            ):
+                payload = probe
+            else:
+                payload = json.loads(await _evaluate(call, _EXTRACT_JS) or "{}")
             if detect_challenge(payload.get("url", ""), payload.get("title", ""), payload):
                 return {
                     "status": "challenge_detected",
@@ -396,8 +614,9 @@ class MyActivityExtractor:
                         "page; aborted immediately without interacting."
                     ),
                     "rows_count": 0, "sample": [], "scroll_steps": scroll_steps,
+                    "debug": build_debug(payload, dropped),
                 }
-            merged = rows_from_raw(payload.get("rows", []), today)
+            merged, dropped = analyze_raw(payload.get("rows", []), today, cutoff)
             if len(merged) > len(rows):
                 rows = merged
                 stale_rounds = 0
@@ -427,4 +646,5 @@ class MyActivityExtractor:
                 }
                 for r in kept[:5]
             ],
+            "debug": build_debug(payload, dropped),
         }

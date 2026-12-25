@@ -8,13 +8,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "youtube_history
 
 from app.myactivity import (  # noqa: E402
     Cooldown,
+    analyze_raw,
+    build_debug,
     clean_title,
     detect_challenge,
     filter_since,
+    find_date_in_text,
     parse_date_header,
     parse_time_text,
     reached_cutoff,
     rows_from_raw,
+    sanitize_url,
     video_id_from_url,
 )
 
@@ -42,6 +46,16 @@ class VideoIdTest(unittest.TestCase):
         self.assertEqual(
             video_id_from_url("https://youtu.be/abcDEF123_-"), "abcDEF123_-"
         )
+
+    def test_host_variants_and_live(self):
+        for url in (
+            "https://youtube.com/watch?v=abcDEF123_-",
+            "https://m.youtube.com/watch?v=abcDEF123_-",
+            "https://music.youtube.com/watch?v=abcDEF123_-",
+            "https://www.youtube.com/live/abcDEF123_-",
+            "https://www.youtube.com/shorts/abcDEF123_-?feature=share",
+        ):
+            self.assertEqual(video_id_from_url(url), "abcDEF123_-", url)
 
     def test_search_and_channel_links_have_no_video_id(self):
         self.assertIsNone(
@@ -104,6 +118,27 @@ class TimeTextTest(unittest.TestCase):
         self.assertIsNone(parse_time_text("không có giờ"))
         self.assertIsNone(parse_time_text("25:99"))
 
+    def test_duration_before_watch_time_is_skipped(self):
+        # Thumbnail duration "5:03" appears before the watch time.
+        self.assertEqual(
+            parse_time_text("5:03 Đã xem Clip 12:48 · Chi tiết"),
+            dtime(12, 48),
+        )
+
+
+class DateInTextTest(unittest.TestCase):
+    def test_finds_date_inside_ancestor_text(self):
+        self.assertEqual(
+            find_date_in_text("Hoạt động Hôm nay Đã xem Clip", TODAY), TODAY)
+        self.assertEqual(
+            find_date_in_text("x 24 thg 12, 2026 y", TODAY), date(2026, 12, 24))
+        self.assertEqual(
+            find_date_in_text("Dec 23, 2026 something", TODAY), date(2026, 12, 23))
+
+    def test_no_date_returns_none(self):
+        self.assertIsNone(find_date_in_text("không có ngày", TODAY))
+        self.assertIsNone(find_date_in_text("", TODAY))
+
 
 class RowsFromRawTest(unittest.TestCase):
     RAW = [
@@ -156,6 +191,75 @@ class RowsFromRawTest(unittest.TestCase):
         self.assertEqual(clean_title("Đã xem  A  B "), "A B")
         self.assertEqual(clean_title("Watched A B"), "A B")
         self.assertEqual(clean_title("A B"), "A B")
+
+
+class AnalyzeRawDebugTest(unittest.TestCase):
+    def test_dropped_reasons_counted(self):
+        raw = [
+            {"href": "https://www.youtube.com/results?search_query=x",
+             "title": "tìm", "date_header": "Hôm nay", "time_text": "10:00"},
+            {"href": "https://www.youtube.com/watch?v=videoAAA111",
+             "title": "Đã xem A", "date_header": "", "date_text": "",
+             "time_text": "10:00"},
+            {"href": "https://www.youtube.com/watch?v=videoBBB222",
+             "title": "Đã xem B", "date_header": "Tuần trước", "date_text": "",
+             "time_text": "10:00"},
+            {"href": "https://www.youtube.com/watch?v=videoCCC333",
+             "title": "Đã xem C", "date_header": "Hôm nay", "time_text": ""},
+            {"href": "https://www.youtube.com/watch?v=videoDDD444",
+             "title": "Đã xem D", "date_header": "20 thg 12, 2026",
+             "time_text": "10:00"},
+            {"href": "https://www.youtube.com/watch?v=videoEEE555",
+             "title": "Đã xem E", "date_header": "Hôm nay",
+             "time_text": "11:00"},
+            {"href": "https://www.youtube.com/watch?v=videoEEE555",
+             "title": "Đã xem E", "date_header": "Hôm nay",
+             "time_text": "11:00"},
+        ]
+        rows, dropped = analyze_raw(raw, TODAY, datetime(2026, 12, 24))
+        self.assertEqual(len(rows), 2)  # D (older, kept pre-filter) + E
+        self.assertEqual(dropped, {
+            "not_watch_link": 1, "no_date_header": 1,
+            "unparseable_date": 1, "no_time": 1,
+            "older_than_cutoff": 1, "duplicate": 1,
+        })
+
+    def test_date_text_fallback_rescues_row(self):
+        raw = [{
+            "href": "https://www.youtube.com/watch?v=videoAAA111",
+            "title": "Đã xem A", "date_header": "",
+            "date_text": "Hôm qua", "time_text": "21:03",
+        }]
+        rows, dropped = analyze_raw(raw, TODAY)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].watched_at, datetime(2026, 12, 24, 21, 3))
+        self.assertEqual(dropped["no_date_header"], 0)
+
+    def test_build_debug_sanitizes_url(self):
+        debug = build_debug(
+            {
+                "url": "https://myactivity.google.com/product/youtube?token=SECRET",
+                "title": "Hoạt động của tôi",
+                "total_anchors": 42, "watch_links": 7,
+                "heading_count": 2, "headings": ["Hôm nay", "Hôm qua"],
+                "body_text_length": 1234, "consent_present": True,
+            },
+            {"no_time": 3},
+        )
+        self.assertEqual(
+            debug["url"], "https://myactivity.google.com/product/youtube")
+        self.assertNotIn("SECRET", str(debug))
+        self.assertEqual(debug["watch_links"], 7)
+        self.assertEqual(debug["dropped"]["no_time"], 3)
+        self.assertEqual(debug["dropped"]["duplicate"], 0)
+        self.assertTrue(debug["consent_present"])
+
+    def test_sanitize_url(self):
+        self.assertEqual(sanitize_url(""), "")
+        self.assertEqual(
+            sanitize_url("https://accounts.google.com/signin?x=1"),
+            "https://accounts.google.com/signin",
+        )
 
 
 class CutoffTest(unittest.TestCase):

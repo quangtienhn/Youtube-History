@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.1 (thử nghiệm / experimental)
+
+- **Chẩn đoán cho lần trích xuất My Activity đầu tiên ra 0 dòng**:
+  kết quả trong panel nay kèm dòng chẩn đoán (trang cuối, tiêu đề,
+  tổng số link/link xem, tiêu đề ngày tìm thấy, độ dài chữ trên
+  trang, có banner đồng ý hay không, và số dòng bị bỏ theo từng lý
+  do: không phải link xem, thiếu ngày, ngày không đọc được, thiếu
+  giờ, cũ hơn mốc, trùng) để lần chạy tiếp theo chỉ đúng khâu
+  hỏng. Đồng thời chờ nội dung tải xong (tối đa 15 giây) thay vì
+  ngủ cố định, gắn ngày dự phòng từ chữ xung quanh thẻ, tìm giờ
+  rộng hơn trong thẻ cha (ưu tiên "HH:MM · Chi tiết" hơn thời
+  lượng clip), cuộn cả khung cuộn bên trong trang, và nhận link
+  xem trên youtube.com/m./music./youtu.be/shorts/live. Vẫn chỉ
+  chạy thủ công, không ghi thống kê, giới hạn bảo vệ phiên giữ
+  nguyên. / **Diagnostics for the first My Activity extraction
+  returning 0 rows**: the panel result now includes a debug line
+  (final page, title, total/watch link counts, date headings found,
+  page text length, consent banner presence, and rows dropped by
+  reason) so the next run pinpoints the failing stage. Also waits
+  for content to render (up to 15s) instead of a fixed sleep, falls
+  back to date text around the card, searches ancestors more
+  broadly for the watch time (preferring "HH:MM · Details" over a
+  video duration), scrolls inner scroll containers, and accepts
+  watch links on youtube.com/m./music./youtu.be/shorts/live. Still
+  manual only, nothing written to statistics, session-protection
+  limits unchanged.
+
 ## 0.5.0 (thử nghiệm / experimental)
 
 - **Thử nghiệm chẩn đoán My Activity** (chưa phải tính năng chính
