@@ -47,6 +47,38 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(last["new_events"], 1)
 
 
+class SnapshotDebugStoreTest(unittest.TestCase):
+    def test_roundtrip_and_channels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            store = Store(tmp / "stats.db", tmp / "snapshots")
+            self.assertIsNone(store.get_snapshot_debug())
+            debug = {"taken_at": "2026-12-25T15:04:41+07:00", "entries": 200,
+                     "new_events": 0, "boundary_position": 3,
+                     "head": [{"position": 1, "video_id": "a", "title": "Clip A",
+                               "channel": "", "url": "u", "classification": "known"}]}
+            store.save_snapshot_debug(debug)
+            self.assertEqual(store.get_snapshot_debug(), debug)
+            # survives a fresh Store on the same DB (restart)
+            store2 = Store(tmp / "stats.db", tmp / "snapshots")
+            self.assertEqual(store2.get_snapshot_debug()["head"][0]["video_id"], "a")
+
+            now = datetime(2026, 12, 25, 15, 0, tzinfo=SAIGON)
+            store.record_events([Clip("a", "Clip A", "Kênh A"),
+                                 Clip("b", "Clip B")], now)
+            self.assertEqual(store.channels_for(["a", "b", "zzz"]), {"a": "Kênh A"})
+            self.assertEqual(store.channels_for([]), {})
+
+    def test_api_and_panel_expose_snapshot_debug(self):
+        server = (ROOT / "youtube_history" / "app" / "server.py").read_text()
+        self.assertIn('"last_snapshot_debug": store.get_snapshot_debug()', server)
+        html = (ROOT / "youtube_history" / "app" / "static" / "index.html").read_text()
+        self.assertIn('id="snapshotRows"', html)
+        self.assertIn("last_snapshot_debug", html)
+        self.assertIn("Lịch sử yt-dlp lần poll cuối (15 mục đầu)", html)
+        self.assertIn("yt-dlp history at last poll (first 15 entries)", html)
+
+
 class CleanupBatchTest(unittest.TestCase):
     def make_store(self, tmp):
         return Store(Path(tmp) / "stats.db", Path(tmp) / "snapshots")
@@ -107,7 +139,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.5.7")
+        self.assertEqual(str(cfg["version"]), "0.5.8")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)

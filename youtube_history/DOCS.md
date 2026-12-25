@@ -140,6 +140,19 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
+### Chẩn đoán snapshot poll (0.5.8)
+
+Mục **Lịch sử yt-dlp lần poll cuối (15 mục đầu)** trong panel hiện
+đúng thứ yt-dlp trả về ở lần poll cuối (mới nhất trước), tổng số
+mục, số clip mới, vị trí mốc sâu nhất và phân loại từng clip:
+**mới — đã ghi**, **đã biết** (đã có trong snapshot trước, xem lại
+không đếm thêm), **lạ dưới mốc — bị loại** (clip lạ nằm dưới clip
+đã biết sâu nhất), **mốc đầu tiên**, **không trùng — đặt lại mốc**.
+Clip không xuất hiện trong danh sách nghĩa là yt-dlp không trả về
+clip đó. Dữ liệu lưu trong SQLite, qua restart vẫn còn;
+`/api/status` có thêm `last_snapshot_debug`. Chỉ chẩn đoán, không
+đổi logic ghi nhận.
+
 ### Thử nghiệm My Activity (0.5.7)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
@@ -354,6 +367,19 @@ backfilled gradually for older clips still missing a channel (up to
   more; old statistics remain.
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
+
+### Poll snapshot diagnostics (0.5.8)
+
+The panel section **yt-dlp history at last poll (first 15
+entries)** shows exactly what yt-dlp returned on the last poll
+(newest first), total entries, new count, deepest-known position
+and per-clip classification: **new — recorded**, **known**
+(already in the previous snapshot; rewatches are not counted
+again), **unknown below boundary — dropped**, **baseline**, **no
+overlap — baseline reset**. A clip absent from the list was not
+returned by yt-dlp. Stored in SQLite across restarts;
+`/api/status` gains `last_snapshot_debug`. Diagnostics only, no
+recording-logic change.
 
 ### My Activity experiment (0.5.7)
 

@@ -42,6 +42,16 @@
   <div id="myActivityResult" class="muted" style="white-space:pre-wrap; margin-top:8px"></div>
 </div>
 
+<div class="card" id="snapshotCard">
+  <h2 data-i18n="snapshotHeading"></h2>
+  <p class="muted" data-i18n="snapshotNote"></p>
+  <div id="snapshotSummary" class="muted"></div>
+  <table>
+    <thead><tr><th>#</th><th data-i18n="colClip"></th><th data-i18n="colChannel"></th><th data-i18n="colClass"></th></tr></thead>
+    <tbody id="snapshotRows"></tbody>
+  </table>
+</div>
+
 <div class="card" id="loginCard" style="display:none">
   <h2 data-i18n="loginHeading"></h2>
   <p class="muted" data-i18n="loginNote"></p>
@@ -131,6 +141,16 @@ const STRINGS = {
     myActivityDebug: 'Chẩn đoán: YouTube-trước {warmupUrl} “{warmupTitle}” · trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem, {listitems} thẻ hoạt động, bấm Tải thêm {clicks} lần · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · trang chào: {welcome} · tiêm cookie {injectStatus} {injected} ok/{injectFailed} lỗi/{injectSkipped} bỏ/{injectExpired} hết hạn · cookie google {ckGoogle}/youtube {ckYoutube}/khác {ckOther} · cookie chính có [{keyPresent}] thiếu [{keyMissing}] · tên cookie google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-trước đăng nhập: {warmupSignin}, {warmupWatch} link video, chữ đầu “{warmupSnippet}” · link trang chào [{pageLinks}] · UA {ua} · webdriver: {webdriver} · chữ đầu trang “{snippet}” · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
     yes: 'có',
     no: 'không',
+    snapshotHeading: 'Lịch sử yt-dlp lần poll cuối (15 mục đầu)',
+    snapshotNote: 'Đây là đúng thứ yt-dlp trả về ở lần poll cuối, mới nhất trước. So với lịch sử xem/My Activity thật: clip không có trong danh sách này là yt-dlp không trả về; “đã biết” là clip đã nằm trong snapshot trước nên xem lại không đếm thêm; “lạ dưới mốc” là clip lạ nằm dưới clip đã biết sâu nhất nên bị loại theo luật chống flood.',
+    snapshotSummary: 'Poll lúc {time} · {entries} mục · {newCount} clip mới · mốc sâu nhất vị trí {boundary}',
+    snapshotEmpty: 'Chưa có dữ liệu — bấm Poll ngay một lần.',
+    colClass: 'Phân loại',
+    classNew: 'mới — đã ghi',
+    classKnown: 'đã biết',
+    classBelow: 'lạ dưới mốc — bị loại',
+    classBaseline: 'mốc đầu tiên',
+    classNoOverlap: 'không trùng — đặt lại mốc',
   },
   en: {
     locale: 'en-GB',
@@ -197,6 +217,16 @@ const STRINGS = {
     myActivityDebug: 'Debug: YouTube-first {warmupUrl} “{warmupTitle}” · page {url} · title “{title}” · {anchors} links, {watch} watch links, {listitems} activity cards, {clicks} load-more click(s) · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · welcome shell: {welcome} · cookie injection {injectStatus} {injected} ok/{injectFailed} failed/{injectSkipped} skipped/{injectExpired} expired · cookies google {ckGoogle}/youtube {ckYoutube}/other {ckOther} · key cookies present [{keyPresent}] missing [{keyMissing}] · cookie names google [{ckNamesGoogle}] youtube [{ckNamesYoutube}] · YouTube-first sign-in: {warmupSignin}, {warmupWatch} video links, text start “{warmupSnippet}” · welcome-page links [{pageLinks}] · UA {ua} · webdriver: {webdriver} · page text start “{snippet}” · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
     yes: 'yes',
     no: 'no',
+    snapshotHeading: 'yt-dlp history at last poll (first 15 entries)',
+    snapshotNote: 'This is exactly what yt-dlp returned on the last poll, newest first. Compare with the real watch history/My Activity: a clip missing here was not returned by yt-dlp; “known” clips were already in the previous snapshot so rewatches are not counted again; “unknown below boundary” clips sit below the deepest known clip and were dropped by the anti-flood rule.',
+    snapshotSummary: 'Polled at {time} · {entries} entries · {newCount} new clip(s) · deepest known position {boundary}',
+    snapshotEmpty: 'No data yet — click Poll now once.',
+    colClass: 'Classification',
+    classNew: 'new — recorded',
+    classKnown: 'known',
+    classBelow: 'unknown below boundary — dropped',
+    classBaseline: 'baseline',
+    classNoOverlap: 'no overlap — baseline reset',
   },
 };
 
@@ -262,6 +292,7 @@ function applyLanguage() {
   if (msgRender) $('msg').textContent = msgRender();
   renderMyActivity();
   renderStatus();
+  renderSnapshot();
   renderClips();
 }
 
@@ -293,12 +324,43 @@ function renderStatus() {
     : t('scheduleLineNoNext', {minutes});
 }
 
+function renderSnapshot() {
+  const tbody = $('snapshotRows');
+  tbody.innerHTML = '';
+  const d = lastStatus && lastStatus.last_snapshot_debug;
+  if (!d || !d.head || !d.head.length) {
+    $('snapshotSummary').textContent = t('snapshotEmpty');
+    return;
+  }
+  $('snapshotSummary').textContent = t('snapshotSummary', {
+    time: new Date(d.taken_at).toLocaleString(t('locale')),
+    entries: d.entries, newCount: d.new_events,
+    boundary: d.boundary_position ?? '—',
+  });
+  const classKey = {new: 'classNew', known: 'classKnown',
+    unknown_below_boundary: 'classBelow', baseline: 'classBaseline',
+    no_overlap: 'classNoOverlap'};
+  for (const c of d.head) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td><a target="_blank" rel="noopener"></a>' +
+      '<div class="muted"></div></td><td></td><td></td>';
+    tr.children[0].textContent = c.position;
+    const a = tr.querySelector('a');
+    a.href = c.url; a.textContent = c.title;
+    tr.querySelector('div').textContent = c.video_id;
+    tr.children[2].textContent = c.channel || '';
+    tr.children[3].textContent = t(classKey[c.classification] || 'classKnown');
+    tbody.appendChild(tr);
+  }
+}
+
 async function refreshStatus() {
   const r = await fetch('api/status');
   const s = await r.json();
   lastStatus = s;
   today = s.today;
   renderStatus();
+  renderSnapshot();
   if (!$('datePicker').value) { $('datePicker').value = today; loadClips(); }
   if (s.browser_mode === 'login' && $('loginCard').style.display === 'none') showLoginFrame();
 }

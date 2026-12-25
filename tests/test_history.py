@@ -7,10 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "youtube_history"))
 
 from app.history import (
     Clip,
+    boundary_index,
     detect_new_events,
     has_snapshot_overlap,
     looks_like_auth_failure,
     parse_ytdlp_history,
+    snapshot_debug,
 )
 
 SAMPLE = {
@@ -130,6 +132,50 @@ class BoundaryDiffTest(unittest.TestCase):
 
     def test_no_change_no_events(self):
         self.assertEqual(detect_new_events(["a", "b"], self.clips("a", "b")), [])
+
+
+class SnapshotDebugTest(unittest.TestCase):
+    def clips(self, *ids):
+        return [Clip(i, f"Clip {i}") for i in ids]
+
+    def test_boundary_index(self):
+        self.assertEqual(boundary_index(["a", "b"], self.clips("x", "a", "y", "b")), 3)
+        self.assertEqual(boundary_index(["a"], self.clips("x", "y")), -1)
+        self.assertEqual(boundary_index(None, self.clips("x")), -1)
+        self.assertEqual(boundary_index([], self.clips("x")), -1)
+
+    def test_classification_new_known_below(self):
+        previous = ["known1", "known2"]
+        current = self.clips("new1", "known1", "known2", "stranger")
+        new = detect_new_events(previous, current)
+        debug = snapshot_debug(previous, current, new, "2026-12-25T15:04:41+07:00",
+                               channels={"known1": "Kênh K"})
+        self.assertEqual(debug["entries"], 4)
+        self.assertEqual(debug["new_events"], 1)
+        self.assertEqual(debug["previous_entries"], 2)
+        self.assertEqual(debug["boundary_index"], 2)
+        self.assertEqual(debug["boundary_position"], 3)
+        classes = [h["classification"] for h in debug["head"]]
+        self.assertEqual(classes, ["new", "known", "known", "unknown_below_boundary"])
+        self.assertEqual([h["position"] for h in debug["head"]], [1, 2, 3, 4])
+        self.assertEqual(debug["head"][1]["channel"], "Kênh K")
+        self.assertEqual(debug["head"][0]["video_id"], "new1")
+
+    def test_baseline_and_no_overlap(self):
+        current = self.clips("a", "b")
+        debug = snapshot_debug(None, current, [], "t")
+        self.assertEqual([h["classification"] for h in debug["head"]],
+                         ["baseline", "baseline"])
+        self.assertIsNone(debug["boundary_position"])
+        debug = snapshot_debug(["old"], current, [], "t")
+        self.assertEqual([h["classification"] for h in debug["head"]],
+                         ["no_overlap", "no_overlap"])
+
+    def test_head_capped_at_15(self):
+        current = self.clips(*[f"v{i}" for i in range(30)])
+        debug = snapshot_debug(None, current, [], "t")
+        self.assertEqual(len(debug["head"]), 15)
+        self.assertEqual(debug["entries"], 30)
 
 
 class AuthFailureTest(unittest.TestCase):
