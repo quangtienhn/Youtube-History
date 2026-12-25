@@ -55,6 +55,7 @@ from datetime import date, datetime, time as dtime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 from .browser import HISTORY_URL, BrowserBusy, BrowserManager
+from .cookies import parse_netscape_cookies
 
 log = logging.getLogger(__name__)
 
@@ -550,6 +551,18 @@ def build_debug(payload: dict, dropped: dict,
             name: bool((extra.get("key_cookies") or {}).get(name))
             for name in KEY_COOKIES
         },
+        "cookie_injection": {
+            "status": str(
+                (extra.get("cookie_injection") or {}).get("status", ""))[:40],
+            "injected": int(
+                (extra.get("cookie_injection") or {}).get("injected", 0)),
+            "failed": int(
+                (extra.get("cookie_injection") or {}).get("failed", 0)),
+            "skipped": int(
+                (extra.get("cookie_injection") or {}).get("skipped", 0)),
+            "expired": int(
+                (extra.get("cookie_injection") or {}).get("expired", 0)),
+        },
         "warmup_signin": classify_warmup_signin(warmup),
         "warmup_watch_links": int(warmup.get("watch_links") or 0),
         "warmup_snippet": " ".join(
@@ -859,10 +872,15 @@ class MyActivityExtractor:
         now_local = self.now_fn()
         today = now_local.date()
         cutoff = datetime.combine(today - timedelta(days=1), dtime.min)
+        injection: dict = {}
         try:
             result = await asyncio.wait_for(
                 self.browser.with_headed_page(
-                    WARMUP_URL, lambda call: self._extract(call, today, cutoff)
+                    WARMUP_URL,
+                    lambda call: self._extract(
+                        call, today, cutoff, injection),
+                    before_navigate=lambda call: self._inject_cookies(
+                        call, injection),
                 ),
                 timeout=OVERALL_TIMEOUT_S,
             )
@@ -883,6 +901,53 @@ class MyActivityExtractor:
             result["duration_seconds"], result.get("detail", ""),
         )
         return result
+
+    async def _inject_cookies(self, call, info: dict) -> None:
+        """Inject exported /data/cookies.txt into Chromium BEFORE
+        the warmup navigation. Verified 2026-12-25: the profile
+        session is signed out on automated launches (warmup says
+        "Watch history isn't viewable when signed out") while the
+        exported cookie file still polls fine via yt-dlp, so the
+        file — not the profile — is the valid session source.
+        Counts only in `info`; values never logged or surfaced.
+        Missing/unparseable file: record status, flow continues.
+        Cookies are NOT re-exported afterwards in this version, so
+        a bad extraction run cannot clobber the working file."""
+        info.update({"status": "error", "injected": 0, "failed": 0,
+                     "skipped": 0, "expired": 0})
+        cookies_file = getattr(self.browser, "cookies_file", None)
+        try:
+            text = cookies_file.read_text(encoding="utf-8")
+        except (OSError, AttributeError):
+            info["status"] = "missing"
+            return
+        params, stats = parse_netscape_cookies(text)
+        info["skipped"] = stats["skipped"]
+        info["expired"] = stats["expired"]
+        if not params:
+            info["status"] = "empty"
+            return
+        try:
+            await call("Network.enable")
+            await call("Network.setCookies", {"cookies": params})
+            info["injected"] = len(params)
+            info["status"] = "ok"
+            return
+        except Exception:  # noqa: BLE001 - fall back per-cookie
+            log.info("Batch cookie injection failed; trying per-cookie")
+        injected = failed = 0
+        for param in params:
+            try:
+                await call("Network.setCookie", param)
+                injected += 1
+            except Exception:  # noqa: BLE001 - count, keep going
+                failed += 1
+        info["injected"] = injected
+        info["failed"] = failed
+        info["status"] = "ok" if injected else "error"
+        log.info("Cookie injection: injected=%d failed=%d skipped=%d "
+                 "expired=%d", injected, failed,
+                 stats["skipped"], stats["expired"])
 
     async def _wait_for_content(self, call) -> dict:
         """Poll the DOM until activity listitems appear (bounded).
@@ -964,9 +1029,11 @@ class MyActivityExtractor:
         await call("Page.navigate", {"url": MYACTIVITY_URL})
         return probe, extra
 
-    async def _extract(self, call, today: date, cutoff: datetime) -> dict:
+    async def _extract(self, call, today: date, cutoff: datetime,
+                       injection: dict | None = None) -> dict:
         dropped = {reason: 0 for reason in DROP_REASONS}
         warmup_probe, extra = await self._warmup(call)
+        extra["cookie_injection"] = injection or {}
         if detect_challenge(warmup_probe.get("url", ""),
                             warmup_probe.get("title", ""), warmup_probe):
             return {

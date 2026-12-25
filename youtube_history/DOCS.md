@@ -140,19 +140,22 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.5)
+### Thử nghiệm My Activity (0.5.6)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
 cụ chẩn đoán, chưa phải tính năng chính thức. Nó chạy headed trên
 màn hình ảo Xvfb riêng (không VNC; RAM dùng thêm một chút trong
-vài giây chạy), mở YouTube history trước, chờ vài giây cho phiên
-ổn định, rồi mới vào `myactivity.google.com/product/youtube?pli=1`
-trong cùng phiên — đúng luồng thủ công đã hiện danh sách trên máy
-thật. Headed vào thẳng My Activity vẫn bị trang chào "Welcome to
-My Activity" (kiểm chứng 2026-12-25), và cookie poll từng chết
-sau các lần chạy trình duyệt, nên mọi chế độ trình duyệt nay đóng
-êm bằng CDP `Browser.close` để profile/cookie ghi xuống đĩa, chỉ
-terminate khi đóng êm thất bại. Nếu trang YouTube-trước rơi vào
+vài giây chạy). Chẩn đoán 2026-12-25 cho thấy phiên trong profile
+Chromium chết giữa các lần mở tự động (trang YouTube-trước báo
+`signed_out`) trong khi `/data/cookies.txt` vẫn poll tốt bằng
+yt-dlp, nên trích xuất nay tiêm cookie đã xuất vào Chromium qua
+CDP trước điều hướng đầu tiên, rồi mở YouTube history trước, chờ
+vài giây cho phiên ổn định, rồi mới vào
+`myactivity.google.com/product/youtube?pli=1` trong cùng phiên.
+Sau trích xuất không xuất cookie đè lên `cookies.txt` ở bản này.
+Mọi chế độ trình duyệt đóng êm bằng CDP `Browser.close` để
+profile/cookie ghi xuống đĩa, chỉ terminate khi đóng êm thất
+bại. Nếu trang YouTube-trước rơi vào
 trang đăng nhập, kết quả báo `session_dead` và không mở My
 Activity.
 Không chạy trùng lúc đăng nhập hay làm mới cookie. Nó đọc các
@@ -172,7 +175,8 @@ hiện không, đăng nhập/xác nhận nếu Google hỏi, rồi chạy lại;
 toàn bộ dòng chẩn đoán. Kết quả kèm dòng chẩn đoán sâu (trang
 YouTube-trước, trang cuối, số link/link xem, tiêu đề ngày, số
 cookie theo domain — chỉ tên/đếm, không giá trị — cookie
-phiên chính có/thiếu, trạng thái đăng nhập trang YouTube-trước,
+phiên chính có/thiếu, trạng thái tiêm cookie + số tiêm/lỗi/bỏ/hết
+hạn, trạng thái đăng nhập trang YouTube-trước,
 link trang chào, User-Agent,
 webdriver, chữ đầu trang khi không có danh sách, số dòng bị bỏ
 theo từng lý do). Hãy chụp toàn
@@ -345,20 +349,23 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.5)
+### My Activity experiment (0.5.6)
 
 The panel button **Try My Activity extraction (experimental)** is a
 diagnostic tool, not an official feature yet. It runs headed on a
 private Xvfb display (no VNC; slightly higher RAM during the
-seconds-long run), opens YouTube history first, waits a few
-seconds for the session to settle, then navigates to
-`myactivity.google.com/product/youtube?pli=1` in the same session —
-the manual flow that renders the list on the real machine. Headed
-direct navigation to My Activity still got the "Welcome to My
-Activity" shell (verified 2026-12-25), and poll cookies died after
-browser runs, so every browser mode now shuts down gracefully via
-CDP `Browser.close` to flush profile/cookies to disk, terminating
-only if graceful close fails. If the YouTube-first landing is a
+seconds-long run). Diagnostics on 2026-12-25 showed the Chromium
+profile session dies between automated launches (the
+YouTube-first page reports `signed_out`) while
+`/data/cookies.txt` still polls fine via yt-dlp, so extraction
+now injects the exported cookies into Chromium via CDP before
+the first navigation, then opens YouTube history first, waits a
+few seconds for the session to settle, and navigates to
+`myactivity.google.com/product/youtube?pli=1` in the same
+session. Cookies are not re-exported over `cookies.txt` after
+extraction in this version. Every browser mode shuts down
+gracefully via CDP `Browser.close` to flush profile/cookies to
+disk, terminating only if graceful close fails. If the YouTube-first landing is a
 login page, the result reports `session_dead` and My Activity is
 not opened. It never overlaps login or cookie refresh. It reads watches
 since the start of yesterday with exact watch times to the

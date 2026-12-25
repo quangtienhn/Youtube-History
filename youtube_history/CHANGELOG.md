@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.5.6 (thử nghiệm / experimental)
+
+- **My Activity: tiêm cookie đã xuất vào Chromium trước khi mở
+  YouTube.** Chẩn đoán máy thật 2026-12-25 14:49: trang
+  YouTube-trước trong Chromium trích xuất báo `signed_out`
+  ("Watch history isn't viewable when signed out") dù đủ cookie
+  phiên chính (SID/HSID/SSID/APISID/SAPISID/__Secure-1PSID/3PSID/
+  __Secure-1PAPISID/3PAPISID, thiếu LOGIN_INFO), trong khi poll
+  yt-dlp bằng `/data/cookies.txt` vẫn OK — phiên trong profile
+  chết giữa các lần mở tự động, file cookie đã xuất mới là nguồn
+  phiên còn sống. Trích xuất nay đọc `cookies.txt` (gồm tiền tố
+  `#HttpOnly_`), tiêm cookie google/youtube qua CDP
+  `Network.setCookies` trước điều hướng đầu tiên (xử lý quy tắc
+  `__Host-`/`__Secure-`, cookie phiên không hạn, bỏ cookie hết
+  hạn; batch lỗi thì thử từng cookie), rồi mới chạy luồng
+  YouTube-trước → My Activity như cũ. Dòng chẩn đoán thêm trạng
+  thái tiêm + số tiêm được/lỗi/bỏ/hết hạn (chỉ đếm, không giá
+  trị). Thiếu file cookie thì ghi trạng thái và chạy tiếp như
+  cũ. Sau trích xuất **không** xuất cookie đè lên `cookies.txt`
+  ở bản này, tránh làm hỏng file đang poll tốt. Giới hạn bảo vệ
+  phiên giữ nguyên; chưa ghi thống kê. / **My Activity: inject
+  the exported cookies into Chromium before opening YouTube.**
+  Real-machine diagnostic 2026-12-25 14:49: the YouTube-first
+  page in the extraction Chromium reported `signed_out` ("Watch
+  history isn't viewable when signed out") despite all key
+  session cookies being present (SID/HSID/SSID/APISID/SAPISID/
+  __Secure-1PSID/3PSID/__Secure-1PAPISID/3PAPISID, LOGIN_INFO
+  missing), while yt-dlp polling with `/data/cookies.txt` still
+  worked — the profile session dies between automated launches
+  and the exported cookie file is the live session source.
+  Extraction now reads `cookies.txt` (including the `#HttpOnly_`
+  prefix), injects google/youtube cookies via CDP
+  `Network.setCookies` before the first navigation
+  (`__Host-`/`__Secure-` prefix rules, session cookies without
+  expiry, expired cookies skipped; per-cookie fallback if the
+  batch fails), then runs the existing YouTube-first → My
+  Activity flow. The debug line adds injection status +
+  injected/failed/skipped/expired counts (counts only, never
+  values). A missing cookie file is recorded and the flow
+  continues as before. Cookies are **not** re-exported over
+  `cookies.txt` after extraction in this version, so a bad run
+  cannot clobber the file that polls fine. Session safeguards
+  unchanged; still no statistics writes.
+
 ## 0.5.5 (thử nghiệm / experimental)
 
 - **My Activity: chẩn đoán phiên sâu hơn, không đổi hành vi.**

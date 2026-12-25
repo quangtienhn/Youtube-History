@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sys
+import tempfile
 import unittest
 from datetime import date, datetime, time as dtime
 from pathlib import Path
@@ -572,6 +573,97 @@ class NavigationSequenceTest(unittest.TestCase):
         self.assertEqual(result["status"], "session_dead")
         self.assertEqual(call.navigated, [])  # My Activity never opened
         self.assertIn("accounts.google.com", result["debug"]["warmup_url"])
+
+
+class _FakeBrowser:
+    def __init__(self, cookies_file):
+        self.cookies_file = cookies_file
+
+
+class CookieInjectionTest(unittest.TestCase):
+    COOKIES_TXT = (
+        "# Netscape HTTP Cookie File\n"
+        "#HttpOnly_.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\tSECRET1\n"
+        ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tSECRET2\n"
+    )
+
+    def _extractor(self, text):
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".txt", delete=False, encoding="utf-8")
+        if text is not None:
+            tmp.write(text)
+        tmp.close()
+        path = Path(tmp.name)
+        if text is None:
+            path.unlink()
+        return MyActivityExtractor(
+            browser=_FakeBrowser(path), now_fn=None)
+
+    def test_batch_injection_counts_no_values_in_info(self):
+        extractor = self._extractor(self.COOKIES_TXT)
+        calls = []
+
+        async def call(method, params=None):
+            calls.append((method, params or {}))
+            return {}
+
+        info = {}
+        asyncio.run(extractor._inject_cookies(call, info))
+        self.assertEqual(info["status"], "ok")
+        self.assertEqual(info["injected"], 2)
+        self.assertEqual(info["failed"], 0)
+        methods = [m for m, _ in calls]
+        self.assertEqual(methods, ["Network.enable", "Network.setCookies"])
+        self.assertEqual(len(calls[1][1]["cookies"]), 2)
+        self.assertNotIn("SECRET", json.dumps(info))
+
+    def test_batch_failure_falls_back_per_cookie(self):
+        extractor = self._extractor(self.COOKIES_TXT)
+        seen = []
+
+        async def call(method, params=None):
+            if method == "Network.setCookies":
+                raise RuntimeError("batch rejected")
+            if method == "Network.setCookie":
+                seen.append(params["name"])
+                if params["name"] == "LOGIN_INFO":
+                    raise RuntimeError("rejected")
+            return {}
+
+        info = {}
+        asyncio.run(extractor._inject_cookies(call, info))
+        self.assertEqual(seen, ["SID", "LOGIN_INFO"])
+        self.assertEqual(info["injected"], 1)
+        self.assertEqual(info["failed"], 1)
+        self.assertEqual(info["status"], "ok")
+        self.assertNotIn("SECRET", json.dumps(info))
+
+    def test_missing_file_continues_with_status(self):
+        extractor = self._extractor(None)
+        calls = []
+
+        async def call(method, params=None):  # pragma: no cover
+            calls.append(method)
+            return {}
+
+        info = {}
+        asyncio.run(extractor._inject_cookies(call, info))
+        self.assertEqual(info["status"], "missing")
+        self.assertEqual(info["injected"], 0)
+        self.assertEqual(calls, [])
+
+    def test_debug_carries_injection_counts_only(self):
+        debug = build_debug(
+            {"url": "https://myactivity.google.com/",
+             "title": "Welcome to My Activity"},
+            {}, 0,
+            {"cookie_injection": {"status": "ok", "injected": 23,
+                                  "failed": 1, "skipped": 2,
+                                  "expired": 3, "value": "SECRET"}})
+        self.assertEqual(debug["cookie_injection"],
+                         {"status": "ok", "injected": 23, "failed": 1,
+                          "skipped": 2, "expired": 3})
+        self.assertNotIn("SECRET", json.dumps(debug))
 
 
 class SessionDebugTest(unittest.TestCase):

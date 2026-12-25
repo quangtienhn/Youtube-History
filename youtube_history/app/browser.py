@@ -380,7 +380,8 @@ class BrowserManager:
                 self.mode = BrowserMode.IDLE
 
     # ---- EXTRACT mode (experimental diagnostic) ------------------------
-    async def with_headed_page(self, url: str, handler):
+    async def with_headed_page(self, url: str, handler,
+                               before_navigate=None):
         """Run handler(cdp_call) on a headed page at `url`.
 
         Headed Chromium on a private Xvfb display (no VNC), same
@@ -388,9 +389,14 @@ class BrowserManager:
         extraction can never overlap the login browser or cookie
         refresh. `url` is the FIRST page (extraction passes YouTube
         history, then navigates to My Activity inside the handler,
-        mirroring the manual login flow). One attempt; the caller
-        owns timeouts and interpretation. Shutdown is graceful
-        (Browser.close) so the profile session flushes to disk.
+        mirroring the manual login flow). `before_navigate(call)`,
+        when given, runs on the blank page BEFORE that first
+        navigation (extraction injects the exported cookies there:
+        verified 2026-12-25 the profile session is signed out on
+        later automated launches while /data/cookies.txt still
+        polls fine). One attempt; the caller owns timeouts and
+        interpretation. Shutdown is graceful (Browser.close) so
+        the profile session flushes to disk.
         """
         if self.mode is not BrowserMode.IDLE:
             raise BrowserBusy(f"Browser busy: {self.mode.value}")
@@ -407,6 +413,8 @@ class BrowserManager:
                 ws, call = await self._cdp_session()
                 try:
                     await call("Page.enable")
+                    if before_navigate is not None:
+                        await before_navigate(call)
                     await call("Page.navigate", {"url": url})
                     return await handler(call)
                 finally:
