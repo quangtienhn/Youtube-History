@@ -70,13 +70,23 @@ def parse_ytdlp_history(raw: str | bytes | dict) -> list[Clip]:
 
 
 def detect_new_events(previous_ids: list[str] | None, current: list[Clip]) -> list[Clip]:
-    """New clips at the top of the history since the previous snapshot.
+    """New clips in the history since the previous snapshot.
 
-    History is newest-first, so new events are the prefix of `current`
-    before the first clip already present in the previous snapshot.
-    This prefix rule (not a plain set difference) is what makes
-    widening `history_depth` safe: older clips that newly enter the
-    window sit below known clips and are not dumped into today.
+    History is newest-first. The boundary is the deepest (largest
+    index) clip in `current` that was already in the previous
+    snapshot; new events are the unknown clips before that boundary,
+    in current order.
+
+    Why not a plain set difference: widening `history_depth` appends
+    older unknown clips at the tail, below the deepest known clip, so
+    they fall after the boundary and are not dumped into today.
+
+    Why not just the unknown prefix before the first known clip:
+    opening a new clip and then rewatching a known one moves the known
+    clip to the top, burying the new clip below it. The prefix rule
+    stopped at the rewatched clip and missed the new one forever
+    (observed 2026-12-25); the boundary rule still counts it because
+    deeper known clips sit below it.
 
     - `previous_ids=None` (no baseline yet, first successful poll) or
       an empty previous snapshot: no events.
@@ -84,21 +94,24 @@ def detect_new_events(previous_ids: list[str] | None, current: list[Clip]) -> li
       (history cleared, depth changed drastically, very long outage):
       no events; the caller treats this poll as a baseline reset
       instead of flooding today with old clips.
-    - Rewatching a clip still in the previous snapshot moves it to the
-      top, where it is already known, so the prefix stops immediately
-      and the rewatch is not counted.
+    - Rewatching known clips only: no unknown clips before the
+      boundary, so rewatches are not counted.
+    - Accepted trade-off: if every known clip sits above a new clip
+      (previous snapshot had a single clip that was rewatched after
+      the new one, or depth narrowed drastically), the new clip is
+      after the boundary and is missed. That is the price of never
+      flooding old clips when the window widens.
     """
     if not previous_ids:
         return []
     previous = set(previous_ids)
-    if not any(clip.video_id in previous for clip in current):
-        return []
-    new: list[Clip] = []
-    for clip in current:
+    boundary = -1
+    for index, clip in enumerate(current):
         if clip.video_id in previous:
-            break
-        new.append(clip)
-    return new
+            boundary = index
+    if boundary < 0:
+        return []
+    return [clip for clip in current[:boundary] if clip.video_id not in previous]
 
 
 def has_snapshot_overlap(previous_ids: list[str] | None, current: list[Clip]) -> bool:

@@ -128,15 +128,24 @@ class BrowserManager:
         import websockets  # local import: not needed for unit tests
 
         ws_url = await self._cdp_ws_url()
-        ws = await websockets.connect(ws_url, max_size=16 * 1024 * 1024)
+        ws = await websockets.connect(
+            ws_url, max_size=16 * 1024 * 1024, open_timeout=10, close_timeout=5
+        )
         counter = {"id": 0}
 
         async def call(method: str, params: dict | None = None) -> dict:
             counter["id"] += 1
             msg_id = counter["id"]
             await ws.send(json.dumps({"id": msg_id, "method": method, "params": params or {}}))
+            # Overall deadline: a stream of unrelated CDP events must
+            # not keep this call (and the poll holding the lock) alive
+            # forever; each recv alone was already bounded at 30s.
+            deadline = asyncio.get_event_loop().time() + 30
             while True:
-                raw = await asyncio.wait_for(ws.recv(), timeout=30)
+                remaining = deadline - asyncio.get_event_loop().time()
+                if remaining <= 0:
+                    raise asyncio.TimeoutError(f"CDP {method} timed out")
+                raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
                 msg = json.loads(raw)
                 if msg.get("id") == msg_id:
                     if "error" in msg:
