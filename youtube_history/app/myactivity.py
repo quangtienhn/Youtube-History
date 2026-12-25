@@ -10,19 +10,25 @@ challenging the session?
 Gentleness rules (the login session is the add-on's lifeline):
 - Manual trigger only, one attempt, no retries.
 - Cooldown between manual runs (default 10 minutes).
-- Hard overall timeout, capped scroll steps and extracted rows.
-- Stops scrolling once rows older than the cutoff appear
+- Hard overall timeout, capped "Load more" clicks and rows.
+- Stops paging once rows older than the cutoff appear
   (spike cutoff: start of yesterday, local time).
 - Login/challenge/reauth page detected -> abort immediately,
   never interact with it.
 - Runs through BrowserManager's state machine, so it can never
   overlap the headed login browser or headless cookie refresh.
 
-The DOM structure of My Activity is the big unknown: extraction is
-deliberately generic (watch links + nearest preceding date header +
-time text in the surrounding card) rather than tied to Google's
-obfuscated class names. Whether that works on the real page is
-exactly what the spike is meant to find out.
+DOM structure verified on the user's real logged-in page
+(2026-12-25): rows are [role=listitem] cards in one flat list;
+date groups are h2 headers ("Hôm nay", "9 tháng 12" — no year);
+each watch card has a title anchor and a thumbnail/play anchor
+with the same watch href, an optional channel anchor, and a
+"HH:MM •" time before a Details button. Window scroll does NOT
+append rows; an explicit "Tải thêm"/"Load more" button loads the
+next batch of ~100 listitems. The add-on's first headless run
+landed on the unauthenticated "Welcome to My Activity" shell at
+myactivity.google.com/ (8 links, 0 rows) — that state is now
+detected explicitly as `not_signed_in` instead of "OK: 0 rows".
 """
 from __future__ import annotations
 
@@ -41,12 +47,12 @@ log = logging.getLogger(__name__)
 
 MYACTIVITY_URL = "https://myactivity.google.com/product/youtube"
 OVERALL_TIMEOUT_S = 90.0
-MAX_SCROLL_STEPS = 10
+MAX_LOAD_MORE_CLICKS = 3
 MAX_ROWS = 500
 COOLDOWN_S = 600.0
-_CONTENT_WAIT_S = 15.0  # poll DOM until watch links appear (bounded)
+_CONTENT_WAIT_S = 15.0  # poll DOM until listitems appear (bounded)
 _CONTENT_POLL_S = 1.0
-_SCROLL_WAIT_S = 2.5
+_LOAD_MORE_WAIT_S = 10.0  # wait for listitem count to grow after a click
 
 
 # ----------------------------------------------------------------------
@@ -117,8 +123,11 @@ def parse_date_header(text: str, today: date) -> date | None:
     Covered: "Hôm nay"/"Today", "Hôm qua"/"Yesterday" (optionally
     with a weekday prefix), "25 thg 12, 2026", "25 tháng 12 năm
     2026", "Dec 25, 2026", "December 25, 2026", "25 Dec 2026",
-    "25/12/2026". Anything else returns None (row is then dropped,
-    never guessed).
+    "25/12/2026", and the year-less forms the real page uses:
+    "9 tháng 12", "Dec 9", "December 9", "9 Dec" (year inferred:
+    current year, previous year when the month is after the
+    current month). Anything else returns None (row is then
+    dropped, never guessed).
     """
     if not text:
         return None
@@ -148,7 +157,25 @@ def parse_date_header(text: str, today: date) -> date | None:
     m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", cleaned)
     if m:
         return _safe_date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    # Year-less forms (verified real headers: "9 tháng 12", "10 tháng 11")
+    m = re.fullmatch(r"(\d{1,2})\s+(?:thg|tháng)\s+(\d{1,2})", cleaned)
+    if m:
+        return _infer_year_date(today, int(m.group(2)), int(m.group(1)))
+    m = re.fullmatch(r"([a-z]+)\.?\s+(\d{1,2})", cleaned)
+    if m and m.group(1) in _EN_MONTHS:
+        return _infer_year_date(today, _EN_MONTHS[m.group(1)], int(m.group(2)))
+    m = re.fullmatch(r"(\d{1,2})\s+([a-z]+)\.?", cleaned)
+    if m and m.group(2) in _EN_MONTHS:
+        return _infer_year_date(today, _EN_MONTHS[m.group(2)], int(m.group(1)))
     return None
+
+
+def _infer_year_date(today: date, month: int, day: int) -> date | None:
+    """Year-less header: current year, unless the month is still in
+    the future, in which case the header belongs to last year
+    (e.g. "10 tháng 11" seen in January)."""
+    year = today.year - 1 if month > today.month else today.year
+    return _safe_date(year, month, day)
 
 
 def _safe_date(year: int, month: int, day: int) -> date | None:
@@ -168,6 +195,11 @@ _DATE_IN_TEXT_RES = [
         r"\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
         r"[a-z]*\.?\s+\d{4}\b", re.I),
     re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b"),
+    # Year-less forms last, so explicit-year matches win.
+    re.compile(r"\b\d{1,2}\s+(?:thg|tháng)\s+\d{1,2}\b", re.I),
+    re.compile(
+        r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+"
+        r"\d{1,2}\b", re.I),
 ]
 
 
@@ -198,10 +230,16 @@ def parse_time_text(text: str) -> dtime | None:
     Card text can also contain a video duration ("5:03") before the
     watch time ("12:48 · Chi tiết"), so a match followed by a detail
     marker or carrying AM/PM/SA/CH wins over a bare first match.
+    Ad-like cards carry an extra "Đã xem lúc 15:37" / "Watched at
+    3:37 PM" line whose time can differ from the card time; that
+    line is removed first so it can never be picked.
     """
     if not text:
         return None
-    text = str(text)
+    text = re.sub(
+        r"(đã xem lúc|watched at)\s*\d{1,2}:\d{2}(?::\d{2})?\s*(am|pm|sa|ch)?",
+        " ", str(text), flags=re.I,
+    )
     candidates = []
     for m in _TIME_RE.finditer(text):
         hour, minute = int(m.group(1)), int(m.group(2))
@@ -226,14 +264,39 @@ def parse_time_text(text: str) -> dtime | None:
 
 
 _TITLE_PREFIXES = ("đã xem ", "watched ")
+_NEW_TAB_SUFFIXES = (
+    "(mở trong thẻ mới)", "(opens in new tab)", "(open in new tab)",
+)
 
 
 def clean_title(text: str) -> str:
+    """Title anchor text as seen on the real page: may carry the
+    verb prefix, the title twice (visible + screen-reader copy),
+    and a localized "(Mở trong thẻ mới)"/"(Opens in new tab)"
+    suffix. Strip all three; leave genuine titles untouched."""
     title = " ".join(str(text or "").split())
     lowered = title.lower()
+    for suffix in _NEW_TAB_SUFFIXES:
+        if lowered.endswith(suffix):
+            title = title[: -len(suffix)].strip()
+            lowered = title.lower()
+            break
     for prefix in _TITLE_PREFIXES:
         if lowered.startswith(prefix):
-            return title[len(prefix):].strip()
+            title = title[len(prefix):].strip()
+            break
+    # Doubled title: "ABC ABC" or "ABCABC" from textContent copies.
+    if len(title) >= 2 and len(title) % 2 == 0:
+        half = len(title) // 2
+        if title[:half] == title[half:]:
+            title = title[:half].strip()
+    elif " " in title:
+        words = title.split(" ")
+        # At least 2 words per half, so a genuine short title like
+        # "Song Song" is not mangled.
+        if (len(words) >= 4 and len(words) % 2 == 0
+                and words[: len(words) // 2] == words[len(words) // 2:]):
+            title = " ".join(words[: len(words) // 2])
     return title
 
 
@@ -271,6 +334,8 @@ def analyze_raw(raw_rows, today: date, cutoff: datetime | None = None):
             dropped["unparseable_date" if header.strip() else "no_date_header"] += 1
             continue
         tod = parse_time_text(str(raw.get("time_text", "")))
+        if tod is None:
+            tod = parse_time_text(str(raw.get("card_text", "")))
         if tod is None:
             dropped["no_time"] += 1
             continue
@@ -311,7 +376,8 @@ def sanitize_url(url: str) -> str:
     return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"[:160]
 
 
-def build_debug(payload: dict, dropped: dict) -> dict:
+def build_debug(payload: dict, dropped: dict,
+                load_more_clicks: int = 0) -> dict:
     """Compact, token-free diagnostics for the panel debug line."""
     payload = payload or {}
     headings = payload.get("headings") or []
@@ -320,6 +386,10 @@ def build_debug(payload: dict, dropped: dict) -> dict:
         "page_title": str(payload.get("title", ""))[:80],
         "total_anchors": int(payload.get("total_anchors") or 0),
         "watch_links": int(payload.get("watch_links") or 0),
+        "listitem_count": int(payload.get("listitem_count") or 0),
+        "load_more_clicks": int(load_more_clicks),
+        "welcome_shell": detect_welcome_shell(
+            str(payload.get("url", "")), str(payload.get("title", "")), payload),
         "heading_count": int(payload.get("heading_count") or len(headings)),
         "headings": [str(h)[:60] for h in headings[:5]],
         "body_text_length": int(payload.get("body_text_length") or 0),
@@ -336,6 +406,42 @@ def reached_cutoff(rows: list[WatchRow], cutoff: datetime) -> bool:
 
 def filter_since(rows: list[WatchRow], cutoff: datetime) -> list[WatchRow]:
     return [r for r in rows if r.watched_at >= cutoff][:MAX_ROWS]
+
+
+def detect_welcome_shell(url: str, title: str, payload: dict | None) -> bool:
+    """Unauthenticated My Activity shell (verified 2026-12-25: landed
+    on https://myactivity.google.com/, title "Welcome to My
+    Activity", 8 links, ~270 chars, no activity list). Distinct
+    from a challenge: the profile simply is not signed in to My
+    Activity, so the user must open the login screen and sign in /
+    open My Activity once in the add-on Chromium."""
+    payload = payload or {}
+    if int(payload.get("listitem_count") or 0) > 0:
+        return False
+    if int(payload.get("watch_links") or 0) > 0:
+        return False
+    if "welcome to my activity" in (title or "").lower():
+        return True
+    try:
+        parsed = urlparse(url or "")
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return host == "myactivity.google.com" and parsed.path.rstrip("/") == ""
+
+
+def should_load_more(oldest: datetime | None, cutoff: datetime,
+                     clicks: int, has_button: bool,
+                     rows_count: int) -> bool:
+    """Click "Tải thêm"/"Load more" only while the oldest extracted
+    row is still within the cutoff window (older rows may follow),
+    the button exists, and click/row caps are not hit. No parsed
+    rows -> do not page blindly."""
+    if not has_button or clicks >= MAX_LOAD_MORE_CLICKS:
+        return False
+    if rows_count >= MAX_ROWS or oldest is None:
+        return False
+    return oldest >= cutoff
 
 
 def detect_challenge(url: str, title: str, flags: dict | None) -> bool:
@@ -396,6 +502,8 @@ JSON.stringify((() => {
     url: location.href,
     title: document.title,
     watch_links: watch,
+    listitem_count: document.querySelectorAll('[role="listitem"]').length,
+    body_text_length: document.body ? (document.body.innerText || '').length : 0,
     has_password: !!document.querySelector('input[type="password"]'),
     has_captcha: !!document.querySelector(
       'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
@@ -403,76 +511,63 @@ JSON.stringify((() => {
 })())
 """
 
+# Verified real structure (2026-12-25): h2 date headers interleaved
+# with [role=listitem] cards in one flat list. One raw row per card:
+# title anchor preferred over the thumbnail/play anchor (same href);
+# search cards keep their /results href so Python counts the drop.
 _EXTRACT_JS = r"""
 JSON.stringify((() => {
 """ + _WATCH_LINK_JS + r"""
-  const headerRe = /(hôm nay|hôm qua|today|yesterday|thg\s+\d|tháng\s+\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
-  // Date headers may not be heading tags on the real page: accept any
-  // short leaf-ish element whose whole text looks like a date and
-  // which contains no watch link.
-  const headers = [];
-  const seenHeaderEls = new Set();
-  document.querySelectorAll(
-      'h1,h2,h3,h4,[role="heading"],div,span,p').forEach(el => {
-    if (seenHeaderEls.has(el)) return;
-    const text = (el.innerText || '').trim().replace(/\s+/g, ' ');
-    if (!text || text.length > 60 || !headerRe.test(text)) return;
-    if (el.querySelector('a[href]')) return;
-    // Prefer the outermost short element; skip if an ancestor was taken.
-    for (const h of headers) if (h.el.contains(el)) return;
-    seenHeaderEls.add(el);
-    headers.push({el, text});
-  });
-  function dateHeaderFor(node) {
-    let best = '';
-    for (const h of headers) {
-      const pos = h.el.compareDocumentPosition(node);
-      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) best = h.text;
-    }
-    return best;
-  }
-  const dateSnippetRe = /(hôm nay|hôm qua|today|yesterday|\d{1,2}\s+(thg|tháng)\s+\d{1,2}([,\s]+năm)?[,\s]+\d{4}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
+  const playRe = /^(phát video|play video)\b/i;
+  const timeRe = /\d{1,2}:\d{2}(?:\s*(?:am|pm|sa|ch))?\s*[•·]/i;
   const rows = [];
-  let totalAnchors = 0, watchLinks = 0;
+  const headings = [];
+  let currentHeader = '';
+  let totalAnchors = 0, watchLinks = 0, listitems = 0;
   document.querySelectorAll('a[href]').forEach(a => {
     totalAnchors++;
-    if (!isWatchHref(a.href) &&
-        !a.href.includes('/results')) return;
     if (isWatchHref(a.href)) watchLinks++;
-    let card = a, timeText = '', channel = '', dateText = '';
-    for (let depth = 0; depth < 12 && card; depth++) {
-      const text = card.innerText || '';
-      if (text.length < 2500) {
-        if (!timeText) {
-          // Prefer "HH:MM · Chi tiết/Details" over a duration "5:03".
-          const detailed = text.match(
-            /\d{1,2}:\d{2}\s*(am|pm|sa|ch)?\s*[·•]\s*(chi tiết|details)/i);
-          const marked = text.match(/\d{1,2}:\d{2}\s*(am|pm|sa|ch)\b/i);
-          const any = text.match(/\d{1,2}:\d{2}/);
-          const m = detailed || marked || any;
-          if (m) timeText = m[0];
-        }
-        if (!dateText) {
-          const dm = text.match(dateSnippetRe);
-          if (dm) dateText = dm[0];
-        }
-        if (!channel) {
-          const ch = card.querySelector('a[href*="/channel/"], a[href*="/@"]');
-          if (ch) channel = (ch.innerText || '').trim();
-        }
-        if (timeText && dateText && channel) break;
-      }
-      card = card.parentElement;
-    }
-    rows.push({
-      href: a.href,
-      title: (a.innerText || a.textContent || '').trim(),
-      channel: channel,
-      date_header: dateHeaderFor(a),
-      date_text: dateText,
-      time_text: timeText,
-    });
   });
+  document.querySelectorAll('h2, [role="listitem"]').forEach(node => {
+    if (node.tagName === 'H2') {
+      currentHeader = (node.innerText || '').trim().replace(/\s+/g, ' ');
+      if (currentHeader) headings.push(currentHeader);
+      return;
+    }
+    listitems++;
+    const anchors = Array.from(node.querySelectorAll('a[href]'));
+    const watchAnchors = anchors.filter(a => isWatchHref(a.href));
+    const searchAnchor = anchors.find(a => a.href.includes('/results'));
+    const channelAnchor = anchors.find(a =>
+      a.href.includes('/channel/') || /youtube\.com\/@/.test(a.href));
+    const cardText = (node.innerText || '').replace(/\s+/g, ' ').trim();
+    const timeMatch = cardText.match(timeRe);
+    const base = {
+      channel: channelAnchor
+        ? (channelAnchor.innerText || '').trim().replace(/\s+/g, ' ') : '',
+      date_header: currentHeader,
+      date_text: '',
+      time_text: timeMatch ? timeMatch[0] : '',
+      card_text: cardText.slice(0, 600),
+    };
+    if (watchAnchors.length) {
+      const titleAnchor = watchAnchors.find(a =>
+        !playRe.test((a.innerText || a.textContent || '').trim()))
+        || watchAnchors[0];
+      rows.push(Object.assign({}, base, {
+        href: titleAnchor.href,
+        title: (titleAnchor.innerText || titleAnchor.textContent || '').trim(),
+      }));
+    } else if (searchAnchor) {
+      rows.push(Object.assign({}, base, {
+        href: searchAnchor.href,
+        title: (searchAnchor.innerText || '').trim(),
+      }));
+    }
+  });
+  const loadMore = Array.from(document.querySelectorAll('button'))
+    .some(b => /^(tải thêm|load more)$/i
+      .test((b.innerText || '').trim().replace(/\s+/g, ' ')));
   const bodyText = document.body ? (document.body.innerText || '') : '';
   const consentPresent = !!document.querySelector(
       '[aria-label*="consent" i], [aria-label*="đồng ý" i], form[action*="consent"]') ||
@@ -486,8 +581,10 @@ JSON.stringify((() => {
       'iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha'),
     total_anchors: totalAnchors,
     watch_links: watchLinks,
-    heading_count: headers.length,
-    headings: headers.slice(0, 5).map(h => h.text),
+    listitem_count: listitems,
+    load_more_present: loadMore,
+    heading_count: headings.length,
+    headings: headings.slice(0, 5),
     body_text_length: bodyText.length,
     consent_present: consentPresent,
     rows: rows.slice(0, 1000),
@@ -495,21 +592,17 @@ JSON.stringify((() => {
 })())
 """
 
-_SCROLL_JS = r"""
+# Window scroll does not append rows on the real page; only the
+# explicit "Tải thêm"/"Load more" button loads the next batch.
+_LOAD_MORE_JS = r"""
 JSON.stringify((() => {
-  const before = document.documentElement.scrollHeight;
-  window.scrollTo(0, document.body ? document.body.scrollHeight : before);
-  // My Activity may scroll an inner container instead of the window.
-  let best = null, bestArea = 0;
-  document.querySelectorAll('div,main,section').forEach(el => {
-    if (el.scrollHeight > el.clientHeight + 200) {
-      const area = el.clientWidth * el.clientHeight;
-      if (area > bestArea) { bestArea = area; best = el; }
-    }
-  });
-  let scrolledElement = false;
-  if (best) { best.scrollTop = best.scrollHeight; scrolledElement = true; }
-  return {window_height: before, scrolled_element: scrolledElement};
+  const before = document.querySelectorAll('[role="listitem"]').length;
+  const btn = Array.from(document.querySelectorAll('button')).find(b =>
+    /^(tải thêm|load more)$/i
+      .test((b.innerText || '').trim().replace(/\s+/g, ' ')));
+  if (!btn) return {clicked: false, listitem_count: before};
+  btn.click();
+  return {clicked: true, listitem_count: before};
 })())
 """
 
@@ -575,66 +668,93 @@ class MyActivityExtractor:
         return result
 
     async def _wait_for_content(self, call) -> dict:
-        """Poll the DOM until watch links appear (bounded), instead of
-        a fixed sleep that may extract before the page renders.
-        Returns the last probe payload (also used for challenge
-        detection before any extraction)."""
+        """Poll the DOM until activity listitems appear (bounded).
+        Returns early on a challenge page, or on the unauthenticated
+        welcome shell once it persists a few seconds (so a transient
+        shell during redirect is not mistaken for signed-out)."""
         deadline = time.monotonic() + _CONTENT_WAIT_S
+        welcome_since: float | None = None
         probe: dict = {}
         while True:
             probe = json.loads(await _evaluate(call, _PROBE_JS) or "{}")
             if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
                 return probe
-            if int(probe.get("watch_links") or 0) > 0:
+            if int(probe.get("listitem_count") or 0) > 0:
                 return probe
-            if time.monotonic() >= deadline:
+            now = time.monotonic()
+            if detect_welcome_shell(probe.get("url", ""), probe.get("title", ""), probe):
+                if welcome_since is None:
+                    welcome_since = now
+                elif now - welcome_since >= 3.0:
+                    return probe
+            else:
+                welcome_since = None
+            if now >= deadline:
                 return probe
             await asyncio.sleep(_CONTENT_POLL_S)
 
+    async def _wait_listitem_growth(self, call, before: int) -> bool:
+        deadline = time.monotonic() + _LOAD_MORE_WAIT_S
+        while time.monotonic() < deadline:
+            await asyncio.sleep(_CONTENT_POLL_S)
+            probe = json.loads(await _evaluate(call, _PROBE_JS) or "{}")
+            if int(probe.get("listitem_count") or 0) > before:
+                return True
+        return False
+
     async def _extract(self, call, today: date, cutoff: datetime) -> dict:
         probe = await self._wait_for_content(call)
-        rows: list[WatchRow] = []
         dropped = {reason: 0 for reason in DROP_REASONS}
+        if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
+            return self._challenge_result(probe, dropped, 0)
+        if detect_welcome_shell(probe.get("url", ""), probe.get("title", ""), probe):
+            return {
+                "status": "not_signed_in",
+                "detail": (
+                    "Chromium của add-on chưa đăng nhập My Activity (trang "
+                    "chào 'Welcome to My Activity'), chưa đọc được lượt xem "
+                    "nào. Hãy mở màn hình đăng nhập, vào "
+                    "myactivity.google.com/product/youtube và đăng nhập/xác "
+                    "nhận nếu Google hỏi, rồi chạy lại. / The add-on "
+                    "Chromium is not signed in to My Activity (welcome "
+                    "shell), so no watches could be read. Open the login "
+                    "screen, go to myactivity.google.com/product/youtube, "
+                    "sign in/acknowledge if asked, then run again."
+                ),
+                "rows_count": 0, "sample": [], "load_more_clicks": 0,
+                "scroll_steps": 0,
+                "debug": build_debug(probe, dropped),
+            }
+        rows: list[WatchRow] = []
         payload: dict = {}
-        scroll_steps = 0
-        stale_rounds = 0
+        clicks = 0
         while True:
-            if scroll_steps == 0 and detect_challenge(
-                probe.get("url", ""), probe.get("title", ""), probe
-            ):
-                payload = probe
-            else:
-                payload = json.loads(await _evaluate(call, _EXTRACT_JS) or "{}")
+            payload = json.loads(await _evaluate(call, _EXTRACT_JS) or "{}")
             if detect_challenge(payload.get("url", ""), payload.get("title", ""), payload):
-                return {
-                    "status": "challenge_detected",
-                    "detail": (
-                        "Google đưa tới trang đăng nhập/xác minh, đã dừng ngay, "
-                        "không tương tác. / Google showed a login/verification "
-                        "page; aborted immediately without interacting."
-                    ),
-                    "rows_count": 0, "sample": [], "scroll_steps": scroll_steps,
-                    "debug": build_debug(payload, dropped),
-                }
-            merged, dropped = analyze_raw(payload.get("rows", []), today, cutoff)
-            if len(merged) > len(rows):
-                rows = merged
-                stale_rounds = 0
-            else:
-                stale_rounds += 1
-            if reached_cutoff(rows, cutoff) or len(rows) >= MAX_ROWS:
+                return self._challenge_result(payload, dropped, clicks)
+            # DOM accumulates batches, so re-analyzing the latest
+            # payload covers every row loaded so far (dedupe inside).
+            rows, dropped = analyze_raw(payload.get("rows", []), today, cutoff)
+            oldest = rows[-1].watched_at if rows else None
+            if not should_load_more(
+                oldest, cutoff, clicks,
+                bool(payload.get("load_more_present")), len(rows),
+            ):
                 break
-            if scroll_steps >= MAX_SCROLL_STEPS or stale_rounds >= 2:
+            before = int(payload.get("listitem_count") or 0)
+            clicked = json.loads(await _evaluate(call, _LOAD_MORE_JS) or "{}")
+            if not clicked.get("clicked"):
                 break
-            await _evaluate(call, _SCROLL_JS)
-            scroll_steps += 1
-            await asyncio.sleep(_SCROLL_WAIT_S)
+            clicks += 1
+            if not await self._wait_listitem_growth(call, before):
+                break
         kept = filter_since(rows, cutoff)
         return {
             "status": "ok",
             "rows_count": len(kept),
             "rows_before_cutoff_filter": len(rows),
-            "scroll_steps": scroll_steps,
+            "load_more_clicks": clicks,
+            "scroll_steps": clicks,  # compat with older panel wording
             "newest": kept[0].watched_at.isoformat() if kept else None,
             "oldest": kept[-1].watched_at.isoformat() if kept else None,
             "sample": [
@@ -646,5 +766,19 @@ class MyActivityExtractor:
                 }
                 for r in kept[:5]
             ],
-            "debug": build_debug(payload, dropped),
+            "debug": build_debug(payload, dropped, clicks),
+        }
+
+    @staticmethod
+    def _challenge_result(payload: dict, dropped: dict, clicks: int) -> dict:
+        return {
+            "status": "challenge_detected",
+            "detail": (
+                "Google đưa tới trang đăng nhập/xác minh, đã dừng ngay, "
+                "không tương tác. / Google showed a login/verification "
+                "page; aborted immediately without interacting."
+            ),
+            "rows_count": 0, "sample": [], "load_more_clicks": clicks,
+            "scroll_steps": clicks,
+            "debug": build_debug(payload, dropped, clicks),
         }

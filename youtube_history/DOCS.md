@@ -140,7 +140,7 @@ các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
   thống kê cũ vẫn còn.
 - Cache Chromium giới hạn 50MB để profile không phình.
 
-### Thử nghiệm My Activity (0.5.1)
+### Thử nghiệm My Activity (0.5.2)
 
 Nút **Thử trích xuất My Activity (thử nghiệm)** trong panel là công
 cụ chẩn đoán, chưa phải tính năng chính thức. Nó mở trang
@@ -150,9 +150,15 @@ cookie), đọc các lượt xem từ đầu ngày hôm qua tới nay kèm giờ
 chính xác tới phút, và hiện số dòng + vài dòng mẫu trong panel.
 **Không ghi gì vào thống kê, không có lịch tự động.** Giới hạn bảo
 vệ phiên đăng nhập: chỉ chạy thủ công, một lần thử không retry,
-chờ 10 phút mới chạy lại được, tối đa 90 giây, 10 lần cuộn, 500
-dòng; gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
-và báo `challenge_detected`, không tương tác. Kết quả kèm dòng chẩn đoán (trang cuối, số link/link xem, tiêu
+chờ 10 phút mới chạy lại được, tối đa 90 giây, bấm nút **Tải
+thêm** tối đa 3 lần (cuộn trang không tải thêm dòng), 500 dòng;
+gặp trang đăng nhập/xác minh/captcha của Google là dừng ngay
+và báo `challenge_detected`, không tương tác. Nếu Chromium của
+add-on chưa đăng nhập My Activity, trang sẽ là trang chào
+"Welcome to My Activity" và kết quả báo `not_signed_in`: hãy bấm
+**Đăng nhập / Làm mới phiên**, vào
+`myactivity.google.com/product/youtube`, đăng nhập/xác nhận nếu
+Google hỏi, rồi chạy lại trích xuất. Kết quả kèm dòng chẩn đoán (trang cuối, số link/link xem, tiêu
 đề ngày tìm thấy, số dòng bị bỏ theo từng lý do). Hãy chụp toàn
 bộ kết quả gồm dòng chẩn đoán đó để quyết định có làm tính năng bổ sung giờ chính xác hay
 không.
@@ -323,7 +329,7 @@ backfilled gradually for older clips still missing a channel (up to
 - Chromium cache is limited to 50MB so the profile does not grow
   unbounded.
 
-### My Activity experiment (0.5.1)
+### My Activity experiment (0.5.2)
 
 The panel button **Try My Activity extraction (experimental)** is a
 diagnostic tool, not an official feature yet. It opens
@@ -333,9 +339,15 @@ watches since the start of yesterday with exact watch times to the
 minute, and shows the row count plus a few sample rows in the
 panel. **Nothing is written to statistics and there is no
 schedule.** Session-protection limits: manual only, one attempt
-with no retries, 10-minute cooldown, at most 90 seconds, 10
-scrolls, 500 rows; a Google login/verification/captcha page aborts
-immediately as `challenge_detected` with no interaction. The result
+with no retries, 10-minute cooldown, at most 90 seconds, at most
+3 **Load more** clicks (window scroll does not append rows), 500
+rows; a Google login/verification/captcha page aborts
+immediately as `challenge_detected` with no interaction. If the
+add-on Chromium is not signed in to My Activity, the page is the
+"Welcome to My Activity" shell and the result reports
+`not_signed_in`: click **Log in / Refresh session**, go to
+`myactivity.google.com/product/youtube`, sign in/acknowledge if
+Google asks, then run extraction again. The result
 includes a debug line (final page, link/watch-link counts, date
 headings found, rows dropped by reason). Please screenshot the full
 result including that debug line to decide whether an

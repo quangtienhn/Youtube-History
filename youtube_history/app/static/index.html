@@ -119,12 +119,13 @@ const STRINGS = {
     sessionSaved: 'Đã lưu phiên ({count} cookie). ',
     btnMyActivity: 'Thử trích xuất My Activity (thử nghiệm)',
     myActivityRunning: 'Đang trích xuất My Activity… (tối đa ~90 giây, đừng bấm lại)',
-    myActivityOk: 'Trích xuất OK: {count} lượt xem từ hôm qua tới nay, mất {seconds} giây, cuộn {steps} lần. Mới nhất {newest}, cũ nhất {oldest}. Chưa ghi vào thống kê.',
+    myActivityOk: 'Trích xuất OK: {count} lượt xem từ hôm qua tới nay, mất {seconds} giây, bấm Tải thêm {steps} lần. Mới nhất {newest}, cũ nhất {oldest}. Chưa ghi vào thống kê.',
+    myActivityNotSignedIn: 'Chưa đăng nhập My Activity: Chromium của add-on đang ở trang chào “Welcome to My Activity” nên chưa đọc được lượt xem nào. Hãy bấm “Đăng nhập / Làm mới phiên”, vào myactivity.google.com/product/youtube, đăng nhập/xác nhận nếu Google hỏi, rồi chạy lại trích xuất. Mất {seconds} giây.',
     myActivityChallenge: 'Google đưa tới trang đăng nhập/xác minh — đã dừng ngay, không tương tác. Mất {seconds} giây.',
     myActivityCooldown: 'Chưa chạy lại được: {detail}',
     myActivityBusy: 'Trình duyệt đang bận (đăng nhập hoặc làm mới cookie), thử lại sau.',
     myActivityError: 'Trích xuất lỗi sau {seconds} giây: {detail}',
-    myActivityDebug: 'Chẩn đoán: trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
+    myActivityDebug: 'Chẩn đoán: trang {url} · tiêu đề “{title}” · {anchors} link, {watch} link xem, {listitems} thẻ hoạt động, bấm Tải thêm {clicks} lần · {headingCount} tiêu đề ngày [{headings}] · chữ trên trang {bodyChars} ký tự · banner đồng ý: {consent} · trang chào chưa đăng nhập: {welcome} · bỏ: không-phải-link-xem {dNotWatch}, thiếu-ngày {dNoDate}, ngày-không-đọc-được {dBadDate}, thiếu-giờ {dNoTime}, cũ-hơn-mốc {dOld}, trùng {dDup}.',
     yes: 'có',
     no: 'không',
   },
@@ -182,12 +183,13 @@ const STRINGS = {
     sessionSaved: 'Session saved ({count} cookies). ',
     btnMyActivity: 'Try My Activity extraction (experimental)',
     myActivityRunning: 'Extracting My Activity… (up to ~90 seconds, do not click again)',
-    myActivityOk: 'Extraction OK: {count} watches since yesterday, took {seconds}s, {steps} scroll(s). Newest {newest}, oldest {oldest}. Nothing written to statistics yet.',
+    myActivityOk: 'Extraction OK: {count} watches since yesterday, took {seconds}s, {steps} load-more click(s). Newest {newest}, oldest {oldest}. Nothing written to statistics yet.',
+    myActivityNotSignedIn: 'Not signed in to My Activity: the add-on Chromium is on the “Welcome to My Activity” shell, so no watches could be read. Click “Log in / Refresh session”, go to myactivity.google.com/product/youtube, sign in/acknowledge if Google asks, then run extraction again. Took {seconds}s.',
     myActivityChallenge: 'Google showed a login/verification page — aborted immediately, no interaction. Took {seconds}s.',
     myActivityCooldown: 'Cannot run yet: {detail}',
     myActivityBusy: 'Browser is busy (login or cookie refresh), try again later.',
     myActivityError: 'Extraction failed after {seconds}s: {detail}',
-    myActivityDebug: 'Debug: page {url} · title “{title}” · {anchors} links, {watch} watch links · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
+    myActivityDebug: 'Debug: page {url} · title “{title}” · {anchors} links, {watch} watch links, {listitems} activity cards, {clicks} load-more click(s) · {headingCount} date headings [{headings}] · page text {bodyChars} chars · consent banner: {consent} · welcome shell: {welcome} · dropped: not-watch-link {dNotWatch}, no-date {dNoDate}, unparseable-date {dBadDate}, no-time {dNoTime}, older-than-cutoff {dOld}, duplicate {dDup}.',
     yes: 'yes',
     no: 'no',
   },
@@ -357,10 +359,13 @@ function renderMyActivity() {
   let s;
   if (res.status === 'ok') {
     s = t('myActivityOk', {count: res.rows_count, seconds: res.duration_seconds,
-      steps: res.scroll_steps, newest: fmt(res.newest), oldest: fmt(res.oldest)});
+      steps: res.load_more_clicks ?? res.scroll_steps ?? 0,
+      newest: fmt(res.newest), oldest: fmt(res.oldest)});
     for (const row of res.sample || [])
       s += '\n· ' + fmt(row.watched_at) + ' — ' + row.title +
            (row.channel ? ' (' + row.channel + ')' : '');
+  } else if (res.status === 'not_signed_in') {
+    s = t('myActivityNotSignedIn', {seconds: res.duration_seconds});
   } else if (res.status === 'challenge_detected') {
     s = t('myActivityChallenge', {seconds: res.duration_seconds});
   } else if (res.status === 'cooldown') {
@@ -377,6 +382,8 @@ function renderMyActivity() {
     s += '\n' + t('myActivityDebug', {
       url: d.url || '—', title: d.page_title || '—',
       anchors: d.total_anchors ?? '?', watch: d.watch_links ?? '?',
+      listitems: d.listitem_count ?? '?', clicks: d.load_more_clicks ?? 0,
+      welcome: t(d.welcome_shell ? 'yes' : 'no'),
       headingCount: d.heading_count ?? '?',
       headings: (d.headings || []).join(' | ') || '—',
       bodyChars: d.body_text_length ?? '?',

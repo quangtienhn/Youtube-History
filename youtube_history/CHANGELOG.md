@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.2 (thử nghiệm / experimental)
+
+- **Viết lại trích xuất My Activity theo cấu trúc trang thật** (kiểm
+  chứng trên trang đã đăng nhập của người dùng, 2026-12-25): đọc thẻ
+  `[role=listitem]` dưới tiêu đề ngày `h2` ("Hôm nay", "9 tháng 12"
+  — không có năm, tự suy năm và xử lý qua năm mới), một dòng mỗi
+  thẻ (khử trùng link tiêu đề/link phát), loại dòng tìm kiếm theo
+  dạng link, lấy giờ "HH:MM •" trước nút Chi tiết (không lấy dòng
+  "Đã xem lúc …" của thẻ quảng cáo, không lấy thời lượng clip).
+  Cuộn trang không tải thêm dòng nên thay bằng bấm nút **Tải
+  thêm** tối đa 3 lần khi dòng cũ nhất còn trong mốc hôm qua.
+  Lần chạy thật đầu tiên của add-on rơi vào trang chào chưa đăng
+  nhập "Welcome to My Activity" và báo "OK: 0 dòng" — nay trạng
+  thái này báo riêng `not_signed_in` kèm hướng dẫn mở màn hình
+  đăng nhập, vào `myactivity.google.com/product/youtube` đăng
+  nhập/xác nhận một lần rồi chạy lại. Vẫn chỉ thủ công, không ghi
+  thống kê, giới hạn bảo vệ phiên giữ nguyên. / **My Activity
+  extraction rewritten against the verified real page structure**
+  (checked on the user's signed-in page, 2026-12-25): reads
+  `[role=listitem]` cards under `h2` date headers ("Hôm nay",
+  "9 tháng 12" — no year, inferred with year-rollover handling),
+  one row per card (title/play anchor dedupe), search rows excluded
+  by link shape, card time taken from "HH:MM •" before Details
+  (never the ad card's "Watched at …" line or the video duration).
+  Window scroll does not append rows, so paging now clicks
+  **Load more** at most 3 times while the oldest row is still
+  within yesterday's cutoff. The add-on's first real run landed on
+  the unauthenticated "Welcome to My Activity" shell and reported
+  "OK: 0 rows" — that state now reports `not_signed_in` with
+  instructions to open the login screen, sign in at
+  `myactivity.google.com/product/youtube` once, then run again.
+  Still manual only, nothing written to statistics,
+  session-protection limits unchanged.
+
 ## 0.5.1 (thử nghiệm / experimental)
 
 - **Chẩn đoán cho lần trích xuất My Activity đầu tiên ra 0 dòng**:
