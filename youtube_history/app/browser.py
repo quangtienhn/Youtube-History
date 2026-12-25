@@ -263,6 +263,12 @@ class BrowserManager:
         log.info("Exported %d cookies to %s", count, self.cookies_file)
         return count
 
+    async def export_cookies(self) -> int:
+        """Export cookies from the running Chromium (public wrapper
+        for the auto-login flow, which runs inside the EXTRACT lock
+        and must hand the fresh session back to polling)."""
+        return await self._export_cookies_via_cdp()
+
     async def _current_page_state(self) -> tuple[str, str]:
         """(url, title) of the running Chromium page via CDP."""
         ws, call = await self._cdp_session()

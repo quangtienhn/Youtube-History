@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.1
+
+- **Đăng nhập tự động thủ công + trích xuất My Activity.** Tuỳ chọn
+  mới `google_email` / `google_password` / `google_totp_secret`
+  (schema password) cho tài khoản YouTube riêng; nút panel
+  **Đăng nhập tự động & trích xuất My Activity** mở Chromium headed,
+  điền form đăng nhập Google một lần duy nhất (kể cả TOTP nếu cấu
+  hình), trích xuất My Activity trong phiên đó, xuất cookie mới và
+  poll một lượt để phiên poll nối tiếp. Sai mật khẩu/captcha/xác
+  nhận điện thoại/thách thức: dừng ngay, không thử lại. Chưa có
+  lịch tự động; dòng My Activity vẫn chưa ghi vào thống kê.
+  Cảnh báo: chỉ dùng tài khoản riêng, mật khẩu lưu trong cấu hình
+  add-on trên HAOS, ai có admin HA/backup không mã hoá đều đọc
+  được; không ghi log, chỉ gửi tới trang đăng nhập Google. /
+  **Manual auto-login + My Activity extraction.** New
+  `google_email` / `google_password` / `google_totp_secret`
+  options (password schema) for the dedicated account; the panel
+  button signs in once in headed Chromium (TOTP if configured),
+  extracts My Activity in that session, exports fresh cookies and
+  polls once so polling continues. Wrong password/captcha/phone
+  confirmation/challenge: stop immediately, no retry. No schedule
+  yet; My Activity rows still not written to statistics. Warning:
+  dedicated account only, password stored in add-on config on
+  HAOS, readable by HA admins/unencrypted backups; never logged,
+  sent only to Google sign-in.
+- **Công tắc bật/tắt `poll_schedule`.** Option
+  `poll_schedule_enabled` (mặc định bật); tắt thì dùng poll cố
+  định `poll_minutes`, các khung vẫn được giữ. / **Poll-schedule
+  on/off toggle.** `poll_schedule_enabled` (default on); off uses
+  fixed `poll_minutes`, frames stay saved.
+
 ## 0.6.0
 
 - **Ghi nhận theo thứ tự xem, kể cả xem lại.** Theo yêu cầu người

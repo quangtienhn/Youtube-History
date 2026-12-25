@@ -48,6 +48,9 @@ class Poller:
         self._poll_lock = asyncio.Lock()
         self.last_result: dict = {}
         self.schedule_frames, warnings = parse_schedule(cfg.poll_schedule)
+        if not cfg.poll_schedule_enabled:
+            # Frames stay saved in options; just ignored while off.
+            self.schedule_frames = []
         for warning in warnings:
             log.warning("%s", warning)
         if self.schedule_frames:

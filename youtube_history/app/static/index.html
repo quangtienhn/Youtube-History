@@ -38,6 +38,7 @@
   <button id="btnLogin" class="secondary"></button>
   <button id="btnCleanup" class="secondary"></button>
   <button id="btnMyActivity" class="secondary"></button>
+  <button id="btnAutoLogin" class="secondary"></button>
   <span id="msg" class="muted"></span>
   <div id="myActivityResult" class="muted" style="white-space:pre-wrap; margin-top:8px"></div>
 </div>
@@ -138,6 +139,7 @@ const STRINGS = {
     savingSession: 'Đang lưu phiên và poll thử…',
     sessionSaved: 'Đã lưu phiên ({count} cookie). ',
     btnMyActivity: 'Thử trích xuất My Activity (thử nghiệm)',
+    btnAutoLogin: 'Đăng nhập tự động & trích xuất My Activity',
     btnMyActivityLive: 'Trích xuất My Activity trong phiên này',
     myActivityRunning: 'Đang trích xuất My Activity… (tối đa ~90 giây, đừng bấm lại)',
     myActivityOk: 'Trích xuất OK: {count} lượt xem từ hôm qua tới nay, mất {seconds} giây, bấm Tải thêm {steps} lần. Mới nhất {newest}, cũ nhất {oldest}. Chưa ghi vào thống kê.',
@@ -222,6 +224,7 @@ const STRINGS = {
     savingSession: 'Saving session and running a test poll…',
     sessionSaved: 'Session saved ({count} cookies). ',
     btnMyActivity: 'Try My Activity extraction (experimental)',
+    btnAutoLogin: 'Auto-login & extract My Activity',
     btnMyActivityLive: 'Extract My Activity in this session',
     myActivityRunning: 'Extracting My Activity… (up to ~90 seconds, do not click again)',
     myActivityOk: 'Extraction OK: {count} watches since yesterday, took {seconds}s, {steps} load-more click(s). Newest {newest}, oldest {oldest}. Nothing written to statistics yet.',
@@ -306,6 +309,7 @@ function applyLanguage() {
   $('btnLogin').textContent = t('btnLogin');
   $('btnCleanup').textContent = t('btnCleanup');
   $('btnMyActivity').textContent = t('btnMyActivity');
+  $('btnAutoLogin').textContent = t('btnAutoLogin');
   $('btnMyActivityLive').textContent = t('btnMyActivityLive');
   $('btnFinish').textContent = t('btnFinish');
   $('btnCancel').textContent = t('btnCancel');
@@ -499,6 +503,7 @@ function renderMyActivity() {
     s = t('myActivityError', {seconds: res.duration_seconds ?? '?',
       detail: res.detail || res.status});
   }
+  if (res.poll) s += '\nPoll: ' + (res.poll.status || '?') + (res.poll.new_events != null ? ' · ' + res.poll.new_events : '');
   const d = res.debug;
   if (d) {
     const dr = d.dropped || {};
@@ -557,6 +562,8 @@ $('btnMyActivity').onclick = () =>
   runMyActivity('api/myactivity/extract', $('btnMyActivity'));
 $('btnMyActivityLive').onclick = () =>
   runMyActivity('api/myactivity/extract-live', $('btnMyActivityLive'));
+$('btnAutoLogin').onclick = () =>
+  runMyActivity('api/myactivity/auto-login', $('btnAutoLogin'));
 
 $('btnCleanup').onclick = async () => {
   $('btnCleanup').disabled = true;

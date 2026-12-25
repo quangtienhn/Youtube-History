@@ -152,3 +152,29 @@ class PollerGuardTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PollScheduleToggleTest(unittest.TestCase):
+    def _poller(self, enabled):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name)
+        cfg = Config(data_dir=data, poll_minutes=10,
+                     poll_schedule=["00:00-23:59=5"],
+                     poll_schedule_enabled=enabled)
+        store = Store(data / "stats.db", data / "snapshots")
+        return Poller(cfg, store, browser=None)
+
+    def test_enabled_uses_frames(self):
+        poller = self._poller(True)
+        status = poller.schedule_status()
+        self.assertTrue(status["schedule_active"])
+        self.assertEqual(status["current_interval_minutes"], 5)
+
+    def test_disabled_uses_fixed_and_keeps_frames_saved(self):
+        poller = self._poller(False)
+        status = poller.schedule_status()
+        self.assertFalse(status["schedule_active"])
+        self.assertEqual(status["current_interval_minutes"], 10)
+        # Frames remain in config for re-enabling.
+        self.assertEqual(poller.cfg.poll_schedule, ["00:00-23:59=5"])
