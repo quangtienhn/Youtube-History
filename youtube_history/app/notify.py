@@ -44,11 +44,14 @@ def notify_need_login() -> bool:
     return _post(
         "services/persistent_notification/create",
         {
-            "title": "YouTube History: cần đăng nhập lại",
+            "title": "YouTube History: cần đăng nhập lại / re-login required",
             "message": (
                 "Phiên đăng nhập YouTube của add-on đã hết hạn. "
                 "Mở panel YouTube History trong Home Assistant, bấm "
-                "“Đăng nhập / Làm mới phiên” để đăng nhập lại."
+                "“Đăng nhập / Làm mới phiên” để đăng nhập lại.\n"
+                "The add-on's YouTube login session has expired. "
+                "Open the YouTube History panel in Home Assistant and "
+                "click “Log in / Refresh session” to log in again."
             ),
             "notification_id": NOTIFICATION_ID,
         },
@@ -63,16 +66,18 @@ def alert_sensitive_clip(data: dict) -> bool:
     """
     event_ok = _post(f"events/{SENSITIVE_EVENT}", data)
     channel = data.get("channel") or ""
+    keyword = data.get("keyword", "")
     message = (
-        f"Clip vừa được mở khớp từ khoá “{data.get('keyword', '')}”:\n"
+        f"Clip vừa được mở khớp từ khoá nhạy cảm “{keyword}” "
+        f"/ A newly opened clip matched the sensitive keyword “{keyword}”:\n"
         f"{data.get('title', '')}"
-        + (f" — kênh {channel}" if channel else "")
+        + (f" — kênh/channel: {channel}" if channel else "")
         + f"\n{data.get('url', '')}"
     )
     _post(
         "services/persistent_notification/create",
         {
-            "title": "YouTube History: clip nhạy cảm vừa được mở",
+            "title": "YouTube History: clip nhạy cảm vừa được mở / sensitive clip opened",
             "message": message,
             "notification_id": f"youtube_history_sensitive_{data.get('video_id', '')}",
         },

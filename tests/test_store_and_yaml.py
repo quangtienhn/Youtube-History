@@ -107,7 +107,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.2.1")
+        self.assertEqual(str(cfg["version"]), "0.3.0")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)
@@ -138,6 +138,46 @@ class YamlTest(unittest.TestCase):
         self.assertIn("name", repo)
         self.assertIn("url", repo)
         self.assertIn("maintainer", repo)
+
+
+class I18nTest(unittest.TestCase):
+    def test_translations_match_config_options(self):
+        import yaml
+
+        cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
+        options = set(cfg["options"].keys())
+        for lang in ("en", "vi"):
+            path = ROOT / "youtube_history" / "translations" / f"{lang}.yaml"
+            data = yaml.safe_load(path.read_text())
+            conf = data["configuration"]
+            self.assertEqual(set(conf.keys()), options, lang)
+            for opt, entry in conf.items():
+                self.assertTrue(entry["name"].strip(), (lang, opt))
+                self.assertTrue(entry["description"].strip(), (lang, opt))
+
+    def test_panel_has_both_languages_and_toggle(self):
+        html = (ROOT / "youtube_history" / "app" / "static" / "index.html").read_text()
+        self.assertIn("vi: {", html)
+        self.assertIn("en: {", html)
+        self.assertIn('id="langVi"', html)
+        self.assertIn('id="langEn"', html)
+        self.assertIn("yh_lang", html)          # persisted choice
+        self.assertIn("localStorage", html)
+        # both dictionaries carry the same keys
+        import re
+
+        blocks = re.findall(r"^  (vi|en): \{(.*?)\n  \},", html, re.S | re.M)
+        self.assertEqual([b[0] for b in blocks], ["vi", "en"])
+        key_sets = [set(re.findall(r"^    (\w+):", b[1], re.M)) for b in blocks]
+        self.assertEqual(key_sets[0], key_sets[1])
+        self.assertGreater(len(key_sets[0]), 30)
+
+    def test_readme_and_docs_bilingual(self):
+        for rel in ("README.md", "youtube_history/DOCS.md"):
+            text = (ROOT / rel).read_text()
+            self.assertIn("## Tiếng Việt", text, rel)
+            self.assertIn("## English", text, rel)
+            self.assertIn("https://github.com/quangtienhn/Youtube-History", text, rel)
 
 
 if __name__ == "__main__":

@@ -142,7 +142,7 @@ async def api_login_start(request: web.Request) -> web.Response:
         return web.json_response({"error": str(exc)}, status=409)
     except Exception as exc:  # noqa: BLE001
         log.exception("start_login failed")
-        return web.json_response({"error": f"Không mở được trình duyệt đăng nhập: {exc}"}, status=500)
+        return web.json_response({"error": f"Không mở được trình duyệt đăng nhập / could not open the login browser: {exc}"}, status=500)
     return web.json_response({"status": "login_started"})
 
 
@@ -157,7 +157,7 @@ async def api_login_finish(request: web.Request) -> web.Response:
         return web.json_response({"error": str(exc)}, status=409)
     except Exception as exc:  # noqa: BLE001
         log.exception("finish_login failed")
-        return web.json_response({"error": f"Lỗi khi kết thúc đăng nhập: {exc}"}, status=500)
+        return web.json_response({"error": f"Lỗi khi kết thúc đăng nhập / error finishing login: {exc}"}, status=500)
     result = await poller.poll_once("after_login")
     return web.json_response({"status": "ok", "cookies": count, "poll": result})
 
@@ -216,6 +216,6 @@ async def novnc_proxy(request: web.Request) -> web.StreamResponse:
         except Exception as exc:  # noqa: BLE001
             log.warning("noVNC HTTP proxy error: %s", exc)
             return web.Response(
-                text="Trình duyệt đăng nhập chưa chạy. Bấm “Đăng nhập / Làm mới phiên” trước.",
+                text="Trình duyệt đăng nhập chưa chạy. Bấm “Đăng nhập / Làm mới phiên” trước. / The login browser is not running. Click “Log in / Refresh session” first.",
                 status=502,
             )

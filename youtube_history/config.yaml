@@ -1,7 +1,7 @@
 name: YouTube History
-version: "0.2.1"
+version: "0.3.0"
 slug: youtube_history
-description: Thống kê các clip YouTube đã mở trong nhà theo ngày, từ lịch sử xem của một tài khoản YouTube riêng. Có cảnh báo clip nhạy cảm theo từ khoá tiếng Việt.
+description: "Daily statistics of YouTube clips opened at home, from the watch history of a dedicated YouTube account, with sensitive-keyword alerts. / Thống kê các clip YouTube đã mở trong nhà theo ngày, từ lịch sử xem của một tài khoản YouTube riêng. Có cảnh báo clip nhạy cảm theo từ khoá tiếng Việt."
 url: https://github.com/quangtienhn/Youtube-History
 arch:
   - amd64

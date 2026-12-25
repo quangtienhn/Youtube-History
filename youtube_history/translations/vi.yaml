@@ -1,0 +1,33 @@
+configuration:
+  poll_minutes:
+    name: Chu kỳ poll (phút)
+    description: >-
+      Khoảng thời gian giữa hai lần add-on đọc lịch sử xem YouTube
+      (5-1440 phút, mặc định 10). Poll dày hơn thì cảnh báo nhanh
+      hơn và ít sót clip hơn, nhưng phiên đăng nhập càng giống
+      tự động trong mắt Google.
+  history_depth:
+    name: Độ sâu lịch sử
+    description: >-
+      Số mục lịch sử xem gần nhất lấy mỗi lần poll (10-500, mặc
+      định 200). Tăng lên nếu giữa hai lần poll mở nhiều clip
+      (ví dụ lướt Shorts nhanh).
+  sensitive_alert_enabled:
+    name: Cảnh báo clip nhạy cảm
+    description: >-
+      Cảnh báo khi tiêu đề hoặc tên kênh của clip mới khớp từ khoá
+      nhạy cảm: bắn event HA youtube_history_sensitive_clip và gửi
+      persistent notification trong HA.
+  sensitive_keywords:
+    name: Từ khoá nhạy cảm
+    description: >-
+      Từ khoá khớp với tiêu đề và tên kênh của clip mới, không
+      phân biệt hoa thường và dấu tiếng Việt. Danh sách mẫu là
+      tiếng Việt, hướng tới trẻ dưới 10 tuổi; sửa/thêm tuỳ thực tế
+      gia đình.
+  exclude_keywords:
+    name: Từ khoá loại trừ
+    description: >-
+      Nếu tiêu đề hoặc tên kênh khớp bất kỳ từ khoá nào trong đây
+      thì không cảnh báo. Dùng để gỡ báo oan (ví dụ "ma sói" là
+      board game).
