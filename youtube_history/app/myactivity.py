@@ -855,6 +855,17 @@ class MyActivityExtractor:
         self.cooldown = Cooldown()
 
     async def run(self) -> dict:
+        return await self._run(live=False)
+
+    async def run_live(self) -> dict:
+        """Extract inside the running, manually signed-in login
+        browser — the only session Google accepts (verified
+        2026-12-25: automated launches stay signed_out even with
+        injected exported cookies). Same cooldown/timeout/caps/
+        challenge-abort/no-DB-write safeguards as run()."""
+        return await self._run(live=True)
+
+    async def _run(self, live: bool) -> dict:
         wait = self.cooldown.check()
         if wait > 0:
             return {
@@ -874,16 +885,18 @@ class MyActivityExtractor:
         cutoff = datetime.combine(today - timedelta(days=1), dtime.min)
         injection: dict = {}
         try:
-            result = await asyncio.wait_for(
-                self.browser.with_headed_page(
+            if live:
+                coro = self.browser.with_live_login_page(
+                    lambda call: self._extract_live(call, today, cutoff))
+            else:
+                coro = self.browser.with_headed_page(
                     WARMUP_URL,
                     lambda call: self._extract(
                         call, today, cutoff, injection),
                     before_navigate=lambda call: self._inject_cookies(
                         call, injection),
-                ),
-                timeout=OVERALL_TIMEOUT_S,
-            )
+                )
+            result = await asyncio.wait_for(coro, timeout=OVERALL_TIMEOUT_S)
         except BrowserBusy as exc:
             return {"status": "busy", "detail": str(exc),
                     "duration_seconds": round(time.monotonic() - started, 1)}
@@ -1053,6 +1066,28 @@ class MyActivityExtractor:
                 "scroll_steps": 0,
                 "debug": build_debug(warmup_probe, dropped, 0, extra),
             }
+        return await self._extract_page(call, today, cutoff, extra)
+
+    async def _extract_live(self, call, today: date,
+                            cutoff: datetime) -> dict:
+        """Live-session extraction: navigate the login tab to My
+        Activity, extract, then navigate back to YouTube history
+        so the user can press Done to export cookies. The login
+        browser keeps running either way."""
+        extra = {"cookie_injection": {"status": "live-session"},
+                 **await self._cookie_debug(call)}
+        try:
+            await call("Page.navigate", {"url": MYACTIVITY_URL})
+            return await self._extract_page(call, today, cutoff, extra)
+        finally:
+            try:
+                await call("Page.navigate", {"url": HISTORY_URL})
+            except Exception:  # noqa: BLE001 - best effort restore
+                log.info("Could not navigate login tab back to history")
+
+    async def _extract_page(self, call, today: date, cutoff: datetime,
+                            extra: dict) -> dict:
+        dropped = {reason: 0 for reason in DROP_REASONS}
         probe = await self._wait_for_content(call)
         if detect_challenge(probe.get("url", ""), probe.get("title", ""), probe):
             return self._challenge_result(probe, dropped, 0, extra)
@@ -1063,22 +1098,19 @@ class MyActivityExtractor:
                     "Trích xuất đã chạy headed, mở YouTube history trước "
                     "rồi mới vào My Activity, nhưng vẫn rơi vào trang "
                     "chào 'Welcome to My Activity', chưa đọc được lượt "
-                    "xem nào. "
-                    "Hãy mở màn hình đăng nhập, vào "
-                    "myactivity.google.com/product/youtube kiểm tra danh "
-                    "sách hoạt động có hiện không, đăng nhập/xác nhận nếu "
-                    "Google hỏi, rồi chạy lại; nếu trong màn hình đăng nhập "
-                    "hiện danh sách mà trích xuất vẫn báo vậy, hãy chụp kết "
-                    "quả kèm dòng chẩn đoán. / Extraction already ran "
-                    "headed but still landed on the 'Welcome to My "
-                    "Activity' shell, so no watches could be read. Open "
-                    "the login screen, check "
-                    "myactivity.google.com/product/youtube shows the "
-                    "activity list, sign in/acknowledge if asked, then "
-                    "run again; if the list shows there but extraction "
-                    "still reports this, screenshot the result with its "
-                    "full debug line (YouTube-first landing, cookie "
-                    "counts, user agent)."
+                    "xem nào. Phiên mở tự động bị Google coi là chưa "
+                    "đăng nhập (đã kiểm chứng cả khi tiêm cookie đã "
+                    "xuất). Hãy bấm 'Đăng nhập / Làm mới phiên', đăng "
+                    "nhập, mở myactivity.google.com/product/youtube "
+                    "thấy danh sách, rồi bấm 'Trích xuất My Activity "
+                    "trong phiên này'. / Extraction landed on the "
+                    "'Welcome to My Activity' shell: automated launches "
+                    "are treated as signed out (verified even with "
+                    "injected exported cookies). Click 'Log in / "
+                    "Refresh session', sign in, open "
+                    "myactivity.google.com/product/youtube until the "
+                    "list shows, then click 'Extract My Activity in "
+                    "this session'."
                 ),
                 "rows_count": 0, "sample": [], "load_more_clicks": 0,
                 "scroll_steps": 0,

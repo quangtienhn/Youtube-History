@@ -53,7 +53,7 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   đăng nhập không lọt vào file backup. Restore xong cần đăng nhập lại một
   lần. Thống kê SQLite vẫn được backup.
 
-- **Thử nghiệm (0.5.6):** nút **Thử trích xuất My Activity (thử
+- **Thử nghiệm (0.5.7):** nút **Thử trích xuất My Activity (thử
   nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
   trên màn hình ảo Xvfb, tiêm cookie đã xuất (`cookies.txt` —
   phiên trong profile chết giữa các lần mở tự động trong khi file
@@ -67,12 +67,14 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   Google là dừng ngay; RAM dùng thêm một chút trong vài giây
   chạy. Mọi chế độ trình duyệt nay đóng êm bằng CDP
   `Browser.close` để profile/cookie được ghi xuống đĩa thay vì bị
-  terminate. Nếu kết quả vẫn báo trang chào, hãy mở màn hình đăng
-  nhập của add-on, kiểm tra `myactivity.google.com/product/youtube`
-  có hiện danh sách không, đăng nhập/xác nhận nếu Google hỏi rồi
-  chạy lại; chụp toàn bộ dòng chẩn đoán (trang YouTube-trước gồm trạng
-  thái đăng nhập, tên cookie + cookie phiên chính có/thiếu,
-  link trang chào, User-Agent).
+  terminate. Kiểm chứng 2026-12-25: phiên mở tự động bị
+  Google coi là chưa đăng nhập kể cả khi tiêm cookie đã xuất
+  (48 ok/0 lỗi mà vẫn `signed_out`), chỉ phiên đăng nhập sống
+  mới hiện danh sách. Cách dùng đúng: bấm **Đăng nhập / Làm mới
+  phiên**, đăng nhập, mở `myactivity.google.com/product/youtube`
+  thấy danh sách, bấm **Trích xuất My Activity trong phiên
+  này** trong thẻ đăng nhập, xong bấm **Xong**. Nút tự động cũ
+  chỉ còn là chẩn đoán.
 
 ## Giới hạn — đọc trước khi tin số liệu
 
@@ -201,7 +203,7 @@ from **Local apps**.
   backups: the login session never ends up in a backup file. After a
   restore you log in once more. The SQLite statistics are backed up.
 
-- **Experimental (0.5.6):** the panel button **Try My Activity
+- **Experimental (0.5.7):** the panel button **Try My Activity
   extraction (experimental)** is a manual diagnostic: it runs
   headed on a virtual Xvfb display, injects the exported
   cookies (`cookies.txt` — the profile session dies between
@@ -216,13 +218,15 @@ from **Local apps**.
   immediately, and RAM use is slightly higher during the
   seconds-long run. Every browser mode now shuts down gracefully
   via CDP `Browser.close` so profile/cookies flush to disk
-  instead of being terminated. If the result still reports the
-  welcome shell, open the add-on login screen, check
-  `myactivity.google.com/product/youtube` shows the list, sign
-  in/acknowledge if asked, then run again; screenshot the full
-  debug line (YouTube-first landing incl. sign-in state,
-  cookie names + key session cookies present/missing,
-  welcome-page links, user agent).
+  instead of being terminated. Verified 2026-12-25: automated
+  launches are treated as signed out even with injected
+  exported cookies (48 ok/0 errors, still `signed_out`); only
+  the live signed-in session shows the list. Correct flow:
+  click **Log in / Refresh session**, sign in, open
+  `myactivity.google.com/product/youtube` until the list
+  shows, click **Extract My Activity in this session** in the
+  login card, then click **Done**. The automated button is
+  now diagnostic only.
 
 ### Limitations — read before trusting the numbers
 

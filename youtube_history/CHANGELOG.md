@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.5.7 (thử nghiệm / experimental)
+
+- **My Activity: trích xuất trong phiên đăng nhập sống.** Kiểm
+  chứng máy thật 2026-12-25 14:57: tiêm cookie thành công 48
+  ok/0 lỗi, 26 cookie google, nhưng trang YouTube-trước vẫn
+  `signed_out` và My Activity vẫn trang chào, trong khi poll
+  yt-dlp bằng cùng `cookies.txt` vẫn OK; đăng nhập tay trong
+  trình duyệt headed thì danh sách hiện trong phiên sống đó.
+  Kết luận: lần mở tự động không hồi sinh được phiên từ profile
+  hay cookie đã xuất (có thể do thông tin phiên gắn với thiết
+  bị), chỉ phiên đăng nhập sống mới dùng được. Panel nay có nút
+  **Trích xuất My Activity trong phiên này** trong thẻ đăng
+  nhập: đăng nhập → mở `myactivity.google.com/product/youtube`
+  thấy danh sách → bấm nút (add-on điều hướng tab hiện tại tới
+  My Activity, trích xuất, rồi quay lại YouTube history, không
+  đóng trình duyệt đăng nhập) → bấm **Xong**. Nút trích xuất tự
+  động cũ giữ lại làm chẩn đoán, hướng dẫn đã sửa trung thực.
+  Giới hạn bảo vệ phiên giữ nguyên; chưa ghi thống kê. /
+  **My Activity: extract inside the live login session.**
+  Verified 2026-12-25 14:57: cookie injection succeeded 48
+  ok/0 errors with 26 google cookies, yet the YouTube-first
+  page stayed `signed_out` and My Activity stayed on the
+  welcome shell, while yt-dlp polling with the same
+  `cookies.txt` was fine; manual sign-in in the headed browser
+  shows the list in that live session. Automated launches
+  cannot resurrect the session from the profile or exported
+  cookies (possibly device-bound session credentials); only
+  the live signed-in session works. The login card now has an
+  **Extract My Activity in this session** button: sign in →
+  open `myactivity.google.com/product/youtube` until the list
+  shows → click it (the add-on navigates the current tab to
+  My Activity, extracts, navigates back to YouTube history,
+  and does not stop the login browser) → click **Done**. The
+  automated extraction button stays as a diagnostic with
+  honest guidance. Session safeguards unchanged; nothing
+  written to statistics.
+
 ## 0.5.6 (thử nghiệm / experimental)
 
 - **My Activity: tiêm cookie đã xuất vào Chromium trước khi mở

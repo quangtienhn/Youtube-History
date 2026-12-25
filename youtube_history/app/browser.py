@@ -379,6 +379,36 @@ class BrowserManager:
                 await self._stop_procs()
                 self.mode = BrowserMode.IDLE
 
+    async def with_live_login_page(self, handler):
+        """Run handler(cdp_call) in the RUNNING login browser.
+
+        Verified 2026-12-25: automated launches cannot resurrect
+        the Google session from the profile or from exported
+        cookies (injection 48 ok, warmup still signed_out), while
+        the live manually signed-in browser renders My Activity.
+        So extraction can run inside that live session: no new
+        browser spawned, login browser NOT stopped afterwards,
+        mode stays LOGIN. The lock is held during the handler so
+        finish/cancel cannot overlap it."""
+        if self.mode is not BrowserMode.LOGIN:
+            raise BrowserBusy(
+                "Trình duyệt đăng nhập chưa chạy. Bấm 'Đăng nhập / "
+                "Làm mới phiên', đăng nhập, rồi trích xuất trong "
+                "phiên này. / The login browser is not running. "
+                "Click 'Log in / Refresh session', sign in, then "
+                "extract in this session.")
+        async with self._lock:
+            if self.mode is not BrowserMode.LOGIN:
+                raise BrowserBusy(
+                    "Trình duyệt đăng nhập chưa chạy. / The login "
+                    "browser is not running.")
+            ws, call = await self._cdp_session()
+            try:
+                await call("Page.enable")
+                return await handler(call)
+            finally:
+                await ws.close()
+
     # ---- EXTRACT mode (experimental diagnostic) ------------------------
     async def with_headed_page(self, url: str, handler,
                                before_navigate=None):

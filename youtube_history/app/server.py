@@ -44,6 +44,7 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app.router.add_post("/api/login/finish", api_login_finish)
     app.router.add_post("/api/login/cancel", api_login_cancel)
     app.router.add_post("/api/myactivity/extract", api_myactivity_extract)
+    app.router.add_post("/api/myactivity/extract-live", api_myactivity_extract_live)
     app.router.add_route("*", "/novnc/{path:.*}", novnc_proxy)
     return app
 
@@ -180,6 +181,17 @@ async def api_myactivity_extract(request: web.Request) -> web.Response:
     """
     extractor: MyActivityExtractor = request.app["myactivity"]
     result = await extractor.run()
+    status = 409 if result.get("status") in ("busy", "cooldown") else 200
+    return web.json_response(result, status=status)
+
+
+async def api_myactivity_extract_live(request: web.Request) -> web.Response:
+    """Extract My Activity inside the running login browser.
+
+    Refuses (409, clear bilingual message) when the login browser
+    is not running. Writes nothing to the statistics DB."""
+    extractor: MyActivityExtractor = request.app["myactivity"]
+    result = await extractor.run_live()
     status = 409 if result.get("status") in ("busy", "cooldown") else 200
     return web.json_response(result, status=status)
 
