@@ -63,40 +63,16 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
   hoặc ít hơn một nửa snapshot trước (snapshot trước từ 20 mục)
   bị từ chối (`suspicious_entries`): không ghi clip, không đè
   snapshot, lượt poll tốt kế tiếp bù lại — đóng đường một lượt
-  feed cụt nuốt mất clip. Panel thêm **Lịch sử poll (10 lượt gần
-  nhất)**. Clip mới đã kiểm chứng ghi đúng trên máy thật
+  feed cụt nuốt mất clip. Clip mới đã kiểm chứng ghi đúng trên máy thật
   2026-12-25; nguyên nhân đợt clip bị nuốt trước đó chưa chứng
   minh được. Lưu ý: `history_depth` 50 nghĩa là mở hơn 50 clip giữa hai
   lượt poll (nhất là khung 150 phút) có thể sót clip bị đẩy
   khỏi cửa sổ.
-- **Chẩn đoán (0.5.8):** panel có mục **Lịch sử yt-dlp lần poll
-  cuối (15 mục đầu)** — đúng thứ yt-dlp trả về kèm phân loại
-  từng clip (mới/đã biết/lạ dưới mốc), để đối chiếu khi poll OK
-  mà clip xem gần đây không vào thống kê. Không đổi logic ghi
-  nhận; My Activity tạm dừng.
-
-- **Thử nghiệm (0.5.7):** nút **Thử trích xuất My Activity (thử
-  nghiệm)** trong panel là công cụ chẩn đoán thủ công: chạy headed
-  trên màn hình ảo Xvfb, tiêm cookie đã xuất (`cookies.txt` —
-  phiên trong profile chết giữa các lần mở tự động trong khi file
-  cookie vẫn poll tốt, kiểm chứng 2026-12-25) vào Chromium trước
-  điều hướng đầu tiên, mở YouTube history trước rồi mới vào
-  My Activity trong cùng phiên,
-  đọc
-  các lượt xem từ hôm qua tới nay kèm giờ xem chính xác, hiện mẫu
-  trong panel. Chưa ghi vào thống kê, chưa có lịch tự động; giới
-  hạn 1 lần thử, chờ 10 phút giữa hai lần, gặp trang xác minh của
-  Google là dừng ngay; RAM dùng thêm một chút trong vài giây
-  chạy. Mọi chế độ trình duyệt nay đóng êm bằng CDP
-  `Browser.close` để profile/cookie được ghi xuống đĩa thay vì bị
-  terminate. Kiểm chứng 2026-12-25: phiên mở tự động bị
-  Google coi là chưa đăng nhập kể cả khi tiêm cookie đã xuất
-  (48 ok/0 lỗi mà vẫn `signed_out`), chỉ phiên đăng nhập sống
-  mới hiện danh sách. Cách dùng đúng: bấm **Đăng nhập / Làm mới
-  phiên**, đăng nhập, mở `myactivity.google.com/product/youtube`
-  thấy danh sách, bấm **Trích xuất My Activity trong phiên
-  này** trong thẻ đăng nhập, xong bấm **Xong**. Nút tự động cũ
-  chỉ còn là chẩn đoán.
+- **Bảng lịch sử lần poll cuối:** panel có mục **Lịch sử yt-dlp
+  lần poll cuối (15 mục đầu)** — đúng thứ tự yt-dlp trả về, kèm
+  cột **Giờ poll ghi nhận**: giờ poll gần nhất đã ghi clip đó
+  thành sự kiện (— nếu clip chưa từng được ghi, ví dụ clip mốc
+  đầu tiên).
 
 ## Giới hạn — đọc trước khi tin số liệu
 
@@ -118,6 +94,7 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
 |---|---|---|
 | `poll_minutes` | 10 | Chu kỳ poll lịch sử (phút, tối thiểu 5) |
 | `poll_schedule` | (trống) | Lịch poll theo khung giờ, mỗi dòng `"HH:MM-HH:MM=số_phút"` |
+| `poll_schedule_enabled` | true | Bật/tắt lịch khung giờ (tắt = poll cố định, khung vẫn giữ) |
 | `history_depth` | 200 | Số mục lịch sử gần nhất lấy mỗi lần poll |
 | `sensitive_alert_enabled` | true | Cảnh báo clip nhạy cảm theo từ khoá |
 | `sensitive_keywords` | 40 từ khoá mẫu | Từ khoá cảnh báo (trẻ dưới 10 tuổi), sửa trong Configuration |
@@ -237,43 +214,16 @@ from **Local apps**.
   (previous snapshot at least 20 entries), is rejected
   (`suspicious_entries`): nothing recorded, snapshot not
   overwritten, the next healthy poll catches up — closing the
-  path where one truncated feed swallows clips. The panel gains
-  **Poll history (last 10 polls)**. New-clip recording is
+  path where one truncated feed swallows clips. New-clip recording is
   verified on the real install (2026-12-25); the cause of the
   earlier swallowed clips is unproven. Note: `history_depth` 50
   means opening more than 50 clips between polls (especially
   a 150-minute frame) can miss clips pushed out of the window.
-- **Diagnostics (0.5.8):** the panel shows **yt-dlp history at
-  last poll (first 15 entries)** — exactly what yt-dlp returned
-  with per-clip classification (new/known/unknown below
-  boundary), for checking why a poll can be OK while recent
-  watches never reach the statistics. No recording-logic
-  change; My Activity work is paused.
-
-- **Experimental (0.5.7):** the panel button **Try My Activity
-  extraction (experimental)** is a manual diagnostic: it runs
-  headed on a virtual Xvfb display, injects the exported
-  cookies (`cookies.txt` — the profile session dies between
-  automated launches while the cookie file still polls fine,
-  verified 2026-12-25) into Chromium before the first
-  navigation, opens YouTube history first and then My Activity
-  in the same session, reads watches since
-  yesterday with exact watch times,
-  and shows a sample in the panel. Nothing is written to
-  statistics and there is no schedule yet; one attempt only,
-  10-minute cooldown, a Google verification page aborts
-  immediately, and RAM use is slightly higher during the
-  seconds-long run. Every browser mode now shuts down gracefully
-  via CDP `Browser.close` so profile/cookies flush to disk
-  instead of being terminated. Verified 2026-12-25: automated
-  launches are treated as signed out even with injected
-  exported cookies (48 ok/0 errors, still `signed_out`); only
-  the live signed-in session shows the list. Correct flow:
-  click **Log in / Refresh session**, sign in, open
-  `myactivity.google.com/product/youtube` until the list
-  shows, click **Extract My Activity in this session** in the
-  login card, then click **Done**. The automated button is
-  now diagnostic only.
+- **Last-poll history table:** the panel shows **yt-dlp history
+  at last poll (first 15 entries)** in exactly the order yt-dlp
+  returned, with a **Recorded at poll** column: the latest poll
+  that recorded that clip as an event (— if never recorded, e.g.
+  baseline clips).
 
 ### Limitations — read before trusting the numbers
 
@@ -299,6 +249,7 @@ from **Local apps**.
 |---|---|---|
 | `poll_minutes` | 10 | History poll interval (minutes, minimum 5) |
 | `poll_schedule` | (empty) | Poll schedule by time of day, one `"HH:MM-HH:MM=minutes"` line per frame |
+| `poll_schedule_enabled` | true | Poll schedule on/off (off = fixed interval, frames stay saved) |
 | `history_depth` | 200 | Most recent history entries fetched per poll |
 | `sensitive_alert_enabled` | true | Sensitive-clip keyword alerts |
 | `sensitive_keywords` | 40 preset keywords | Alert keywords (children under 10), editable in Configuration |
@@ -349,27 +300,21 @@ Configuration tab.
 - Do not expose any add-on port to the internet. The add-on needs no
   port besides HA ingress.
 
-### v0.6.1: auto-login thủ công / manual auto-login + poll_schedule toggle
+### v0.7.0: bản gọn, đăng nhập tay / clean release, manual login
 
-Điền `google_email`/`google_password` (và `google_totp_secret` nếu
-bật xác thực 2 bước) trong Configuration — chỉ tài khoản YouTube
-riêng, không Gmail chính; mật khẩu lưu trong cấu hình add-on trên
-HAOS, ai có admin HA hoặc backup không mã hoá đều đọc được, không
-ghi log, chỉ gửi tới trang đăng nhập Google — rồi bấm **Đăng nhập
-tự động & trích xuất My Activity** trong panel. Một lần thử duy
-nhất; sai mật khẩu/captcha/xác nhận điện thoại thì dừng ngay không
-thử lại. Trích xuất xong add-on xuất cookie mới và poll một lượt.
-Dòng My Activity chưa ghi vào thống kê ở bản này. Option
-`poll_schedule_enabled` bật/tắt lịch khung giờ mà không xoá khung.
+Bản 0.7.0 bỏ hẳn phần trích xuất My Activity và đăng nhập tự
+động (Google thách thức phiên tự động, kiểm chứng 2026-12-25):
+không còn option email/mật khẩu/TOTP, add-on **không lưu mật
+khẩu** — đăng nhập tay qua màn hình đăng nhập trong panel như
+trước. Nếu đã điền mật khẩu ở bản 0.6.1, hãy xoá khỏi
+Configuration. Bảng lịch sử lần poll cuối bỏ cột phân loại,
+thêm cột giờ poll ghi nhận; mục lịch sử poll đã bỏ cho gọn.
 
-Fill `google_email`/`google_password` (and `google_totp_secret` if
-2-step verification is on) in Configuration — dedicated YouTube
-account only, never your main Gmail; the password is stored in the
-add-on configuration on HAOS, readable by HA admins or unencrypted
-backups, never logged, sent only to Google sign-in — then press
-**Auto-login & extract My Activity** in the panel. One attempt
-only; wrong password/captcha/phone confirmation stops immediately
-with no retry. After extraction the add-on exports fresh cookies
-and polls once. My Activity rows are not written to statistics in
-this version. `poll_schedule_enabled` toggles the frame schedule
-without deleting frames.
+v0.7.0 removes My Activity extraction and auto-login entirely
+(Google challenges automated sign-in, verified 2026-12-25): no
+email/password/TOTP options, the add-on **never stores a
+password** — sign in manually via the panel login screen as
+before. If you entered a password on v0.6.1, clear it from
+Configuration. The last-poll history table drops the
+classification column for a recorded-at-poll column; the poll
+history section is removed.

@@ -291,11 +291,13 @@ class Poller:
         await self._enrich_channels(new_clips)
         recorded = self.store.record_events(new_clips, seen_at)
         alerts = await self._alert_sensitive(new_clips, seen_at)
-        # Diagnostics only: what yt-dlp returned and how the head of
-        # the history was classified. No recording-logic change.
+        # Panel view: what yt-dlp returned, in snapshot order, with
+        # each clip's latest recorded poll time.
         debug = snapshot_debug(
             previous_ids, clips, new_clips, seen_at.isoformat(),
             channels=self.store.channels_for([c.video_id for c in clips[:15]]),
+            recorded_times=self.store.recorded_times_for(
+                [c.video_id for c in clips[:15]]),
         )
         self.store.save_snapshot_debug(debug)
         self.store.save_snapshot(clips, seen_at)

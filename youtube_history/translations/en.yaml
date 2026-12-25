@@ -40,31 +40,6 @@ configuration:
       If any of these match a clip title or channel, no alert is
       sent. Use them to silence false positives (e.g. "ma sói",
       the Werewolf board game).
-  google_email:
-    name: Google email (dedicated account, auto-login)
-    description: >-
-      Optional, manual-trigger auto-login only. Use ONLY the
-      dedicated YouTube account, never your main Gmail. Stored in
-      the add-on configuration on HAOS; anyone with HA admin access
-      or an unencrypted backup can read it. Sent only to Google
-      sign-in. Leave empty to keep manual login.
-  google_password:
-    name: Google password (dedicated account)
-    description: >-
-      Password for the dedicated account above, used only when you
-      press "Auto-login & extract My Activity" in the panel. Stored
-      in the add-on configuration on HAOS; anyone with HA admin
-      access or an unencrypted backup can read it. Never logged,
-      never sent anywhere except Google sign-in. Use a unique
-      password not reused elsewhere.
-  google_totp_secret:
-    name: TOTP secret (optional, 2-step verification)
-    description: >-
-      Optional base32 TOTP secret if the dedicated account has
-      2-step verification. Same storage warning as the password:
-      password + TOTP together hand full account access to this
-      machine. Leave empty if not needed; phone-confirmation
-      prompts are never automated.
   poll_schedule_enabled:
     name: Poll schedule on/off
     description: >-

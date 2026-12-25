@@ -1,4 +1,4 @@
-"""Poller snapshot-poisoning guard + poll history (v0.6.0).
+"""Poller snapshot-poisoning guard + recorded-at column.
 
 aiohttp is not installed in the test environment; poller.py only
 needs it for channel oEmbed fetches, which these tests never trigger
@@ -128,26 +128,22 @@ class PollerGuardTest(unittest.TestCase):
         self.assertEqual([c["video_id"] for c in today],
                          ["new1", "v10", "new2", "v10"])
 
-    def test_poll_history_shape_and_order(self):
+    def test_snapshot_head_recorded_at(self):
         base = self.ids(49)
-        self.poll(history_json(*base))
-        self.poll(history_json())
-        self.poll(history_json("new1", *base[:48]))
-        history = self.store.recent_polls(10)
-        self.assertEqual(len(history), 3)
-        self.assertEqual([h["status"] for h in history],
-                         ["ok", "suspicious_entries", "ok"])
-        self.assertEqual(history[0]["entries_count"], 49)
-        self.assertEqual(history[0]["new_events"], 1)
-        self.assertEqual(history[1]["entries_count"], 0)
-        self.assertIn("0 history entries", history[1]["detail"])
-        for row in history:
-            self.assertEqual(
-                set(row),
-                {"started_at", "finished_at", "status", "detail",
-                 "entries_count", "new_events"},
-            )
-        self.assertEqual(len(self.store.recent_polls(2)), 2)
+        result = self.poll(history_json(*base))
+        head = result["snapshot_debug"]["head"]
+        # Baseline clips have no recorded event yet.
+        self.assertTrue(all(h["recorded_at"] is None for h in head))
+        result = self.poll(history_json("new1", *base[:48]))
+        head = result["snapshot_debug"]["head"]
+        self.assertEqual(head[0]["video_id"], "new1")
+        self.assertEqual(head[0]["recorded_at"], result["at"])
+        self.assertIsNone(head[1]["recorded_at"])
+        # Next poll, no watches: new1 keeps its recording poll time.
+        result2 = self.poll(history_json("new1", *base[:48]))
+        head2 = result2["snapshot_debug"]["head"]
+        self.assertEqual(result2["new_events"], 0)
+        self.assertEqual(head2[0]["recorded_at"], result["at"])
 
 
 if __name__ == "__main__":

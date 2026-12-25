@@ -158,37 +158,30 @@ SNAPSHOT_DEBUG_HEAD = 15
 
 def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
                    watched_clips: list[Clip], taken_at: str,
-                   channels: dict[str, str] | None = None) -> dict:
-    """Diagnostic view of one poll's history snapshot.
+                   channels: dict[str, str] | None = None,
+                   recorded_times: dict[str, str] | None = None) -> dict:
+    """View of one poll's history snapshot, in snapshot order.
 
-    Head clips are classified "watched_since_last_poll" (top-k,
-    recorded this poll, rewatches included), "unchanged" (suffix
-    keeping previous relative order), "baseline" (first poll) or
-    "no_overlap" (baseline reset). A clip absent from `head`
-    entirely means yt-dlp's history feed did not return it.
-    `split_k` is the detected watched count; `boundary_position`
-    keeps the old field name for the panel summary (= split_k).
+    Each head clip carries `recorded_at`: the poll time when it was
+    most recently recorded as an event (this poll for clips watched
+    since the last poll, an earlier poll for rewatches recorded
+    before), or None when it has no recorded event (baseline clips).
+    A clip absent from `head` entirely means yt-dlp's history feed
+    did not return it. `split_k` is the detected watched count;
+    `boundary_position` keeps the old field name (= split_k).
     """
     channels = channels or {}
-    watched_ids = {c.video_id for c in watched_clips}
+    recorded_times = recorded_times or {}
     k = watched_split(previous_ids, current)
     head = []
     for index, clip in enumerate(current[:SNAPSHOT_DEBUG_HEAD]):
-        if not previous_ids:
-            classification = "baseline"
-        elif k is None:
-            classification = "no_overlap"
-        elif clip.video_id in watched_ids and index < k:
-            classification = "watched_since_last_poll"
-        else:
-            classification = "unchanged"
         head.append({
             "position": index + 1,
             "video_id": clip.video_id,
             "title": clip.title,
             "channel": clip.channel or channels.get(clip.video_id, ""),
             "url": clip.url,
-            "classification": classification,
+            "recorded_at": recorded_times.get(clip.video_id),
         })
     return {
         "taken_at": taken_at,

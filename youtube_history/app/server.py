@@ -16,7 +16,6 @@ from aiohttp import ClientSession, WSMsgType, web
 
 from .browser import NOVNC_PORT, BrowserBusy, BrowserManager, NeedLogin
 from .config import Config
-from .myactivity import MyActivityExtractor
 from .poller import Poller
 from .store import STATE_UNKNOWN, Store
 
@@ -30,7 +29,6 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app["store"] = store
     app["browser"] = browser
     app["poller"] = poller
-    app["myactivity"] = MyActivityExtractor(browser, store.now)
 
     app.router.add_get("/", index)
     app.router.add_get("/health", health)
@@ -43,9 +41,6 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app.router.add_post("/api/login/start", api_login_start)
     app.router.add_post("/api/login/finish", api_login_finish)
     app.router.add_post("/api/login/cancel", api_login_cancel)
-    app.router.add_post("/api/myactivity/extract", api_myactivity_extract)
-    app.router.add_post("/api/myactivity/extract-live", api_myactivity_extract_live)
-    app.router.add_post("/api/myactivity/auto-login", api_myactivity_auto_login)
     app.router.add_route("*", "/novnc/{path:.*}", novnc_proxy)
     return app
 
@@ -70,7 +65,6 @@ async def api_status(request: web.Request) -> web.Response:
             "browser_mode": browser.mode.value,
             "last_poll_at": store.get_state("last_poll_at", ""),
             "last_poll": store.last_poll(),
-            "poll_history": store.recent_polls(10),
             "last_result": poller.last_result,
             "last_snapshot_debug": store.get_snapshot_debug(),
             "today": store.now().strftime("%Y-%m-%d"),
@@ -174,45 +168,6 @@ async def api_login_cancel(request: web.Request) -> web.Response:
     browser: BrowserManager = request.app["browser"]
     await browser.cancel_login()
     return web.json_response({"status": "cancelled"})
-
-
-async def api_myactivity_extract(request: web.Request) -> web.Response:
-    """Experimental diagnostic: manual My Activity extraction spike.
-
-    Writes nothing to the statistics DB. Cooldown + one attempt +
-    challenge abort live in MyActivityExtractor.
-    """
-    extractor: MyActivityExtractor = request.app["myactivity"]
-    result = await extractor.run()
-    status = 409 if result.get("status") in ("busy", "cooldown") else 200
-    return web.json_response(result, status=status)
-
-
-async def api_myactivity_extract_live(request: web.Request) -> web.Response:
-    """Extract My Activity inside the running login browser.
-
-    Refuses (409, clear bilingual message) when the login browser
-    is not running. Writes nothing to the statistics DB."""
-    extractor: MyActivityExtractor = request.app["myactivity"]
-    result = await extractor.run_live()
-    status = 409 if result.get("status") in ("busy", "cooldown") else 200
-    return web.json_response(result, status=status)
-
-
-async def api_myactivity_auto_login(request: web.Request) -> web.Response:
-    """Manual-trigger auto-login (dedicated account credentials from
-    add-on options) + My Activity extraction, then cookie export and
-    one poll so the poll session continues. Secrets never returned.
-    My Activity rows are not written to the DB in this version."""
-    cfg: Config = request.app["cfg"]
-    extractor: MyActivityExtractor = request.app["myactivity"]
-    poller: Poller = request.app["poller"]
-    result = await extractor.run_autologin(
-        cfg.google_email, cfg.google_password, cfg.google_totp_secret)
-    if result.get("status") == "ok" and result.get("cookies_exported"):
-        result["poll"] = await poller.poll_once("after_auto_login")
-    status = 409 if result.get("status") in ("busy", "cooldown") else 200
-    return web.json_response(result, status=status)
 
 
 async def novnc_proxy(request: web.Request) -> web.StreamResponse:

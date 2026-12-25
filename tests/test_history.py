@@ -183,41 +183,46 @@ class SnapshotDebugTest(unittest.TestCase):
         self.assertIsNone(watched_split(None, self.clips("x")))
         self.assertIsNone(watched_split([], self.clips("x")))
 
-    def test_classification_watched_unchanged(self):
+    def test_recorded_at_column(self):
         previous = ["known1", "known2"]
         current = self.clips("new1", "known1", "known2", "stranger")
         watched = detect_watched_events(previous, current)
         debug = snapshot_debug(previous, current, watched,
                                "2026-12-25T15:04:41+07:00",
-                               channels={"known1": "Kênh K"})
+                               channels={"known1": "Kênh K"},
+                               recorded_times={
+                                   "new1": "2026-12-25T15:04:41+07:00",
+                                   "known2": "2026-12-25T12:44:00+07:00"})
         self.assertEqual(debug["entries"], 4)
         self.assertEqual(debug["new_events"], 1)
         self.assertEqual(debug["previous_entries"], 2)
         self.assertEqual(debug["split_k"], 1)
-        classes = [h["classification"] for h in debug["head"]]
-        self.assertEqual(classes, ["watched_since_last_poll", "unchanged",
-                                   "unchanged", "unchanged"])
+        recorded = [h["recorded_at"] for h in debug["head"]]
+        self.assertEqual(recorded, ["2026-12-25T15:04:41+07:00", None,
+                                    "2026-12-25T12:44:00+07:00", None])
+        self.assertNotIn("classification", debug["head"][0])
         self.assertEqual([h["position"] for h in debug["head"]], [1, 2, 3, 4])
         self.assertEqual(debug["head"][1]["channel"], "Kênh K")
         self.assertEqual(debug["head"][0]["video_id"], "new1")
 
-    def test_classification_rewatch_is_watched(self):
+    def test_rewatch_split(self):
         previous = ["a", "b", "c"]
         current = self.clips("c", "a", "b")
         watched = detect_watched_events(previous, current)
         debug = snapshot_debug(previous, current, watched, "t")
-        self.assertEqual([h["classification"] for h in debug["head"]],
-                         ["watched_since_last_poll", "unchanged", "unchanged"])
+        self.assertEqual(debug["split_k"], 1)
+        self.assertEqual([h["video_id"] for h in debug["head"]],
+                         ["c", "a", "b"])
 
     def test_baseline_and_no_overlap(self):
         current = self.clips("a", "b")
         debug = snapshot_debug(None, current, [], "t")
-        self.assertEqual([h["classification"] for h in debug["head"]],
-                         ["baseline", "baseline"])
+        self.assertEqual([h["recorded_at"] for h in debug["head"]],
+                         [None, None])
         self.assertIsNone(debug["split_k"])
         debug = snapshot_debug(["old"], current, [], "t")
-        self.assertEqual([h["classification"] for h in debug["head"]],
-                         ["no_overlap", "no_overlap"])
+        self.assertEqual([h["recorded_at"] for h in debug["head"]],
+                         [None, None])
 
     def test_head_capped_at_15(self):
         current = self.clips(*[f"v{i}" for i in range(30)])
