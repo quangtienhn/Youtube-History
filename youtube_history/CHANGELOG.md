@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.3 (thử nghiệm / experimental)
+
+- **Trích xuất My Activity chạy headed trên Xvfb thay vì headless.**
+  Bằng chứng trên máy thật (2026-12-25): trong Chromium đăng nhập
+  headed của add-on, trang `myactivity.google.com/product/youtube`
+  hiện đầy đủ danh sách hoạt động; nhưng trích xuất headless cùng
+  profile vẫn rơi vào trang chào "Welcome to My Activity" (0 link,
+  270 ký tự) — Google phục vụ trang chào cho trình duyệt headless
+  dù phiên đăng nhập còn tốt. Nay trích xuất mở Chromium headed
+  trên màn hình ảo Xvfb riêng (không VNC, không ai xem), vào đúng
+  URL đã kiểm chứng `.../product/youtube?pli=1`. Không giả mạo
+  User-Agent/stealth. Làm mới cookie YouTube vẫn headless như cũ.
+  Giới hạn bảo vệ phiên giữ nguyên: thủ công, 1 lần thử, chờ
+  10 phút, tối đa 90 giây/3 lần Tải thêm/500 dòng, gặp thách thức
+  dừng ngay, không ghi thống kê. RAM dùng thêm một chút trong vài
+  giây trích xuất chạy. / **My Activity extraction now runs headed
+  on Xvfb instead of headless.** Real-machine evidence
+  (2026-12-25): the add-on's headed login Chromium renders the
+  full activity list at `myactivity.google.com/product/youtube`,
+  but headless extraction with the same profile still landed on
+  the "Welcome to My Activity" shell (0 links, 270 chars) — Google
+  serves the shell to headless browsers even with a valid session.
+  Extraction now opens headed Chromium on a private Xvfb display
+  (no VNC, nothing user-facing) at the verified
+  `.../product/youtube?pli=1` URL. No UA spoofing/stealth. YouTube
+  cookie refresh stays headless. Session-protection limits
+  unchanged: manual only, one attempt, 10-minute cooldown, at most
+  90 seconds/3 Load-more clicks/500 rows, abort on challenge,
+  nothing written to statistics. Slightly higher RAM during the
+  seconds-long extraction run.
+
 ## 0.5.2 (thử nghiệm / experimental)
 
 - **Viết lại trích xuất My Activity theo cấu trúc trang thật** (kiểm

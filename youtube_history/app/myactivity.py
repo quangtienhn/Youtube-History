@@ -17,6 +17,12 @@ Gentleness rules (the login session is the add-on's lifeline):
   never interact with it.
 - Runs through BrowserManager's state machine, so it can never
   overlap the headed login browser or headless cookie refresh.
+- Runs headed on a private Xvfb display (no VNC): verified
+  2026-12-25 that Google serves the "Welcome to My Activity" shell
+  to headless Chromium even with a valid signed-in profile (0
+  links, 270 chars, 3.8s), while the headed login browser with the
+  same profile renders the full activity list. No UA
+  spoofing/stealth; the proven headed mode only.
 
 DOM structure verified on the user's real logged-in page
 (2026-12-25): rows are [role=listitem] cards in one flat list;
@@ -25,9 +31,10 @@ each watch card has a title anchor and a thumbnail/play anchor
 with the same watch href, an optional channel anchor, and a
 "HH:MM •" time before a Details button. Window scroll does NOT
 append rows; an explicit "Tải thêm"/"Load more" button loads the
-next batch of ~100 listitems. The add-on's first headless run
-landed on the unauthenticated "Welcome to My Activity" shell at
-myactivity.google.com/ (8 links, 0 rows) — that state is now
+next batch of ~100 listitems. Headless runs landed on the
+"Welcome to My Activity" shell at myactivity.google.com/ (0 rows)
+even after the user signed in headed and saw the full list there,
+so extraction now runs headed on Xvfb; the shell state is still
 detected explicitly as `not_signed_in` instead of "OK: 0 rows".
 """
 from __future__ import annotations
@@ -45,7 +52,9 @@ from .browser import BrowserBusy, BrowserManager
 
 log = logging.getLogger(__name__)
 
-MYACTIVITY_URL = "https://myactivity.google.com/product/youtube"
+# pli=1: persistent-login param Google itself appended on the
+# headed URL that rendered the full list (verified 2026-12-25).
+MYACTIVITY_URL = "https://myactivity.google.com/product/youtube?pli=1"
 OVERALL_TIMEOUT_S = 90.0
 MAX_LOAD_MORE_CLICKS = 3
 MAX_ROWS = 500
@@ -409,12 +418,13 @@ def filter_since(rows: list[WatchRow], cutoff: datetime) -> list[WatchRow]:
 
 
 def detect_welcome_shell(url: str, title: str, payload: dict | None) -> bool:
-    """Unauthenticated My Activity shell (verified 2026-12-25: landed
-    on https://myactivity.google.com/, title "Welcome to My
-    Activity", 8 links, ~270 chars, no activity list). Distinct
-    from a challenge: the profile simply is not signed in to My
-    Activity, so the user must open the login screen and sign in /
-    open My Activity once in the add-on Chromium."""
+    """My Activity welcome shell (verified 2026-12-25: landed on
+    https://myactivity.google.com/, title "Welcome to My Activity",
+    ~270 chars, no activity list). Headless Chromium gets this shell
+    even when signed in, which is why extraction runs headed; if a
+    headed run still lands here, the profile session really is not
+    accepted by My Activity and the user should check/sign in via
+    the login screen. Distinct from a challenge page."""
     payload = payload or {}
     if int(payload.get("listitem_count") or 0) > 0:
         return False
@@ -644,7 +654,7 @@ class MyActivityExtractor:
         cutoff = datetime.combine(today - timedelta(days=1), dtime.min)
         try:
             result = await asyncio.wait_for(
-                self.browser.with_headless_page(
+                self.browser.with_headed_page(
                     MYACTIVITY_URL, lambda call: self._extract(call, today, cutoff)
                 ),
                 timeout=OVERALL_TIMEOUT_S,
@@ -711,15 +721,22 @@ class MyActivityExtractor:
             return {
                 "status": "not_signed_in",
                 "detail": (
-                    "Chromium của add-on chưa đăng nhập My Activity (trang "
-                    "chào 'Welcome to My Activity'), chưa đọc được lượt xem "
-                    "nào. Hãy mở màn hình đăng nhập, vào "
-                    "myactivity.google.com/product/youtube và đăng nhập/xác "
-                    "nhận nếu Google hỏi, rồi chạy lại. / The add-on "
-                    "Chromium is not signed in to My Activity (welcome "
-                    "shell), so no watches could be read. Open the login "
-                    "screen, go to myactivity.google.com/product/youtube, "
-                    "sign in/acknowledge if asked, then run again."
+                    "Trích xuất đã chạy headed nhưng vẫn rơi vào trang chào "
+                    "'Welcome to My Activity', chưa đọc được lượt xem nào. "
+                    "Hãy mở màn hình đăng nhập, vào "
+                    "myactivity.google.com/product/youtube kiểm tra danh "
+                    "sách hoạt động có hiện không, đăng nhập/xác nhận nếu "
+                    "Google hỏi, rồi chạy lại; nếu trong màn hình đăng nhập "
+                    "hiện danh sách mà trích xuất vẫn báo vậy, hãy chụp kết "
+                    "quả kèm dòng chẩn đoán. / Extraction already ran "
+                    "headed but still landed on the 'Welcome to My "
+                    "Activity' shell, so no watches could be read. Open "
+                    "the login screen, check "
+                    "myactivity.google.com/product/youtube shows the "
+                    "activity list, sign in/acknowledge if asked, then "
+                    "run again; if the list shows there but extraction "
+                    "still reports this, screenshot the result with its "
+                    "debug line."
                 ),
                 "rows_count": 0, "sample": [], "load_more_clicks": 0,
                 "scroll_steps": 0,

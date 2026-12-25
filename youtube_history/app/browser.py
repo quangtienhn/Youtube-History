@@ -1,12 +1,18 @@
 """Chromium profile manager.
 
-Two modes, never at the same time (single state machine + lock):
+Modes, never at the same time (single state machine + lock):
 - LOGIN: headed Chromium on Xvfb, exposed via x11vnc + websockify/noVNC
   bound to localhost only. The add-on's ingress server reverse-proxies
   it, so HA ingress authentication is the only gate (by user request,
   no extra VNC password inside the LAN/ingress).
 - REFRESH: headless Chromium with the same profile, loads YouTube,
   exports cookies over CDP to /data/cookies.txt for yt-dlp.
+- EXTRACT: headed Chromium on Xvfb (no VNC — nothing user-facing),
+  same profile, for the My Activity diagnostic. Headed is required:
+  verified 2026-12-25, Google serves the "Welcome to My Activity"
+  shell to the headless browser even with a valid signed-in profile,
+  while the headed login browser renders the full activity list.
+  No UA spoofing/stealth tricks; just the proven headed mode.
 """
 from __future__ import annotations
 
@@ -102,6 +108,20 @@ class BrowserManager:
             args.append("--headless=new")
         args.append("about:blank")
         return args
+
+    @staticmethod
+    def _xvfb_args() -> list[str]:
+        return ["Xvfb", DISPLAY, "-screen", "0", "1280x800x24"]
+
+    def _extract_commands(self) -> list[tuple[list[str], dict | None]]:
+        """Spawn plan for EXTRACT: Xvfb + headed Chromium (DISPLAY env),
+        deliberately no x11vnc/websockify — extraction is not
+        user-facing, so nothing needs to expose the display."""
+        env = dict(os.environ, DISPLAY=DISPLAY)
+        return [
+            (self._xvfb_args(), None),
+            (self._chromium_args(headless=False), env),
+        ]
 
     # ---- CDP helpers ---------------------------------------------------
     async def _cdp_ws_url(self, timeout: float = 20.0) -> str:
@@ -216,7 +236,7 @@ class BrowserManager:
             self.mode = BrowserMode.LOGIN
             try:
                 env = dict(os.environ, DISPLAY=DISPLAY)
-                await self._spawn("Xvfb", DISPLAY, "-screen", "0", "1280x800x24")
+                await self._spawn(*self._xvfb_args())
                 await asyncio.sleep(1)
                 await self._spawn(*self._chromium_args(headless=False), env=env)
                 await self._cdp_ws_url()
@@ -296,12 +316,16 @@ class BrowserManager:
                 self.mode = BrowserMode.IDLE
 
     # ---- EXTRACT mode (experimental diagnostic) ------------------------
-    async def with_headless_page(self, url: str, handler):
-        """Run handler(cdp_call) on a headless page at `url`.
+    async def with_headed_page(self, url: str, handler):
+        """Run handler(cdp_call) on a headed page at `url`.
 
-        Same state machine/lock as LOGIN and REFRESH, so extraction
-        can never overlap the headed login browser or cookie refresh.
-        One attempt; the caller owns timeouts and interpretation.
+        Headed Chromium on a private Xvfb display (no VNC), same
+        profile and same state machine/lock as LOGIN and REFRESH, so
+        extraction can never overlap the login browser or cookie
+        refresh. Headed is required for My Activity: headless gets
+        the "Welcome to My Activity" shell even when signed in
+        (verified 2026-12-25). One attempt; the caller owns timeouts
+        and interpretation. Processes are always cleaned up.
         """
         if self.mode is not BrowserMode.IDLE:
             raise BrowserBusy(f"Browser busy: {self.mode.value}")
@@ -310,7 +334,10 @@ class BrowserManager:
                 raise BrowserBusy(f"Browser busy: {self.mode.value}")
             self.mode = BrowserMode.EXTRACT
             try:
-                await self._spawn(*self._chromium_args(headless=True))
+                for args, env in self._extract_commands():
+                    await self._spawn(*args, env=env)
+                    if args[0] == "Xvfb":
+                        await asyncio.sleep(1)  # let the display come up
                 await self._cdp_ws_url()
                 ws, call = await self._cdp_session()
                 try:
