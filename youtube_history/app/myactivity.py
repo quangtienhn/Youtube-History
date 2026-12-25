@@ -54,6 +54,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
 from urllib.parse import parse_qs, urlparse
 
+from .autologin import SIGNIN_URL, STOP_MESSAGES, STOP_STATES, classify_login_page, totp_code
 from .browser import HISTORY_URL, BrowserBusy, BrowserManager
 from .cookies import parse_netscape_cookies
 
@@ -913,6 +914,175 @@ class MyActivityExtractor:
             result.get("status"), result.get("rows_count"),
             result["duration_seconds"], result.get("detail", ""),
         )
+        return result
+
+
+    # ---- manual auto-login + extraction (v0.6.1) --------------------
+    async def run_autologin(self, email: str, password: str,
+                            totp_secret: str = "") -> dict:
+        """One manual auto-login attempt with the dedicated account,
+        then My Activity extraction in that live session, cookie
+        export so polling continues. No schedule, no retries on
+        wrong password/challenge/captcha. Secrets never logged or
+        returned. My Activity rows still not written to DB (spike).
+        """
+        if not email or not password:
+            return {"status": "not_configured", "detail": (
+                "Chưa cấu hình google_email/google_password trong "
+                "Configuration của add-on. / google_email/"
+                "google_password are not configured in the add-on "
+                "Configuration.")}
+        wait = self.cooldown.check()
+        if wait > 0:
+            return {"status": "cooldown",
+                    "detail": f"Chờ thêm {int(wait // 60) + 1} phút nữa / wait about {int(wait // 60) + 1} more minute(s)",
+                    "retry_after_seconds": int(wait) + 1}
+        self.cooldown.mark()
+        started = time.monotonic()
+        now_local = self.now_fn(); today = now_local.date()
+        cutoff = datetime.combine(today - timedelta(days=1), dtime.min)
+        try:
+            result = await asyncio.wait_for(
+                self.browser.with_headed_page(
+                    SIGNIN_URL,
+                    lambda call: self._autologin_extract(
+                        call, today, cutoff, email, password, totp_secret)),
+                timeout=OVERALL_TIMEOUT_S + 60)
+        except BrowserBusy as exc:
+            result = {"status": "busy", "detail": str(exc)}
+        except asyncio.TimeoutError:
+            result = {"status": "error", "detail": "Quá thời gian / timed out"}
+        except Exception as exc:  # noqa: BLE001 - never echo secrets
+            log.exception("Auto-login extraction failed")
+            result = {"status": "error", "detail": type(exc).__name__}
+        result["duration_seconds"] = round(time.monotonic() - started, 1)
+        result["cutoff"] = cutoff.isoformat()
+        log.info("Auto-login extraction: status=%s rows=%s duration=%.1fs",
+                 result.get("status"), result.get("rows_count"),
+                 result["duration_seconds"])
+        return result
+
+    _LOGIN_PROBE_JS = r"""
+JSON.stringify((() => {
+  const vis = el => !!el && el.offsetParent !== null;
+  const q = sel => document.querySelector(sel);
+  return {
+    url: location.href, title: document.title,
+    text: document.body ? (document.body.innerText || '').replace(/\s+/g,' ').slice(0,1500) : '',
+    has_email_input: vis(q('input[type="email"], input#identifierId, input[name="identifier"]')),
+    has_password_input: vis(q('input[type="password"]')),
+    has_totp_input: vis(q('input[name="totpPin"], input#totpPin, input[autocomplete="one-time-code"]')),
+    has_captcha: !!q('iframe[src*="recaptcha"], iframe[src*="captcha"], .g-recaptcha, input[name="ca"]'),
+    account_chooser: /choose an account|chọn một tài khoản/i.test(document.body ? document.body.innerText : ''),
+    listitem_count: document.querySelectorAll('[role="listitem"]').length,
+  };
+})())
+"""
+
+    @staticmethod
+    def _fill_js(selector: str, value: str) -> str:
+        return (
+            "(() => { const el = document.querySelector("
+            + json.dumps(selector) + "); if (!el) return false;"
+            " el.focus();"
+            " const setter = Object.getOwnPropertyDescriptor("
+            "window.HTMLInputElement.prototype, 'value').set;"
+            " setter.call(el, " + json.dumps(value) + ");"
+            " el.dispatchEvent(new Event('input', {bubbles:true}));"
+            " el.dispatchEvent(new Event('change', {bubbles:true}));"
+            " return true; })()")
+
+    _CLICK_NEXT_JS = r"""
+(() => {
+  const byId = document.querySelector('#identifierNext button, #passwordNext button, #totpNext button, button#identifierNext, button#passwordNext');
+  if (byId) { byId.click(); return true; }
+  const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
+  const b = btns.find(x => /^(next|tiếp theo|verify|xác minh)$/i.test((x.innerText||'').trim()));
+  if (b) { b.click(); return true; }
+  return false;
+})()
+"""
+
+    async def _login_probe(self, call) -> tuple[str, dict]:
+        probe = json.loads(await _evaluate(call, self._LOGIN_PROBE_JS) or "{}")
+        state = classify_login_page(probe.get("url",""), probe.get("title",""),
+                                    probe.get("text",""), probe)
+        return state, probe
+
+    async def _autologin_extract(self, call, today, cutoff, email,
+                                 password, totp_secret) -> dict:
+        filled = set()
+        deadline = time.monotonic() + 75
+        state = "loading"
+        while time.monotonic() < deadline:
+            state, probe = await self._login_probe(call)
+            if state == "signed_in":
+                break
+            if state in STOP_STATES:
+                return {"status": state, "detail": STOP_MESSAGES[state],
+                        "rows_count": 0, "sample": []}
+            if state == "account_chooser" and "chooser" not in filled:
+                filled.add("chooser")
+                clicked = await _evaluate(call,
+                    "(() => { const els = Array.from(document.querySelectorAll('[data-identifier], li, div[role=link]'));"
+                    " const el = els.find(e => (e.getAttribute('data-identifier')||'') === "
+                    + json.dumps(email) + " || (e.innerText||'').includes("
+                    + json.dumps(email) + ")); if (el) { el.click(); return true; } return false; })()")
+                if not clicked:
+                    return {"status": "challenge",
+                            "detail": STOP_MESSAGES["challenge"],
+                            "rows_count": 0, "sample": []}
+            elif state == "email" and "email" not in filled:
+                filled.add("email")
+                await _evaluate(call, self._fill_js(
+                    'input[type="email"], input#identifierId, input[name="identifier"]', email))
+                await asyncio.sleep(0.5)
+                await _evaluate(call, self._CLICK_NEXT_JS)
+            elif state == "password" and "password" not in filled:
+                filled.add("password")
+                await _evaluate(call, self._fill_js('input[type="password"]', password))
+                await asyncio.sleep(0.5)
+                await _evaluate(call, self._CLICK_NEXT_JS)
+            elif state == "totp" and "totp" not in filled:
+                if not totp_secret:
+                    return {"status": "totp_missing",
+                            "detail": STOP_MESSAGES["totp_missing"],
+                            "rows_count": 0, "sample": []}
+                filled.add("totp")
+                try:
+                    code = totp_code(totp_secret)
+                except ValueError:
+                    return {"status": "totp_rejected",
+                            "detail": STOP_MESSAGES["totp_rejected"],
+                            "rows_count": 0, "sample": []}
+                await _evaluate(call, self._fill_js(
+                    'input[name="totpPin"], input#totpPin, input[autocomplete="one-time-code"]', code))
+                await asyncio.sleep(0.5)
+                await _evaluate(call, self._CLICK_NEXT_JS)
+            elif state in ("email", "password", "totp") and state in filled:
+                # Same form still shown after submit: wait briefly for
+                # navigation/error text, then classify as stop. The
+                # loop re-probes; wrong-password text is caught above.
+                await asyncio.sleep(2)
+                state2, _ = await self._login_probe(call)
+                if state2 == state:
+                    key = "totp_rejected" if state == "totp" else "wrong_password"
+                    return {"status": key, "detail": STOP_MESSAGES[key],
+                            "rows_count": 0, "sample": []}
+                continue
+            await asyncio.sleep(1.5)
+        if state != "signed_in":
+            return {"status": "challenge", "detail": STOP_MESSAGES["challenge"],
+                    "rows_count": 0, "sample": []}
+        extra = {"cookie_injection": {"status": "auto-login"},
+                 **await self._cookie_debug(call)}
+        result = await self._extract_page(call, today, cutoff, extra)
+        if result.get("status") == "ok":
+            try:
+                result["cookies_exported"] = await self.browser.export_cookies()
+            except Exception:  # noqa: BLE001
+                log.warning("Cookie export after auto-login failed")
+                result["cookies_exported"] = 0
         return result
 
     async def _inject_cookies(self, call, info: dict) -> None:

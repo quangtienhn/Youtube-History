@@ -519,3 +519,28 @@ playback device. Rewatches are recorded again in watch order
 (order-restoring rewatch sequences can be under-counted).
 This is an unofficial mechanism (yt-dlp + cookies) and can break when
 YouTube changes.
+
+### v0.6.1: auto-login thủ công / manual auto-login + poll_schedule toggle
+
+Điền `google_email`/`google_password` (và `google_totp_secret` nếu
+bật xác thực 2 bước) trong Configuration — chỉ tài khoản YouTube
+riêng, không Gmail chính; mật khẩu lưu trong cấu hình add-on trên
+HAOS, ai có admin HA hoặc backup không mã hoá đều đọc được, không
+ghi log, chỉ gửi tới trang đăng nhập Google — rồi bấm **Đăng nhập
+tự động & trích xuất My Activity** trong panel. Một lần thử duy
+nhất; sai mật khẩu/captcha/xác nhận điện thoại thì dừng ngay không
+thử lại. Trích xuất xong add-on xuất cookie mới và poll một lượt.
+Dòng My Activity chưa ghi vào thống kê ở bản này. Option
+`poll_schedule_enabled` bật/tắt lịch khung giờ mà không xoá khung.
+
+Fill `google_email`/`google_password` (and `google_totp_secret` if
+2-step verification is on) in Configuration — dedicated YouTube
+account only, never your main Gmail; the password is stored in the
+add-on configuration on HAOS, readable by HA admins or unencrypted
+backups, never logged, sent only to Google sign-in — then press
+**Auto-login & extract My Activity** in the panel. One attempt
+only; wrong password/captcha/phone confirmation stops immediately
+with no retry. After extraction the add-on exports fresh cookies
+and polls once. My Activity rows are not written to statistics in
+this version. `poll_schedule_enabled` toggles the frame schedule
+without deleting frames.

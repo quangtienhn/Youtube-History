@@ -45,6 +45,7 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app.router.add_post("/api/login/cancel", api_login_cancel)
     app.router.add_post("/api/myactivity/extract", api_myactivity_extract)
     app.router.add_post("/api/myactivity/extract-live", api_myactivity_extract_live)
+    app.router.add_post("/api/myactivity/auto-login", api_myactivity_auto_login)
     app.router.add_route("*", "/novnc/{path:.*}", novnc_proxy)
     return app
 
@@ -194,6 +195,22 @@ async def api_myactivity_extract_live(request: web.Request) -> web.Response:
     is not running. Writes nothing to the statistics DB."""
     extractor: MyActivityExtractor = request.app["myactivity"]
     result = await extractor.run_live()
+    status = 409 if result.get("status") in ("busy", "cooldown") else 200
+    return web.json_response(result, status=status)
+
+
+async def api_myactivity_auto_login(request: web.Request) -> web.Response:
+    """Manual-trigger auto-login (dedicated account credentials from
+    add-on options) + My Activity extraction, then cookie export and
+    one poll so the poll session continues. Secrets never returned.
+    My Activity rows are not written to the DB in this version."""
+    cfg: Config = request.app["cfg"]
+    extractor: MyActivityExtractor = request.app["myactivity"]
+    poller: Poller = request.app["poller"]
+    result = await extractor.run_autologin(
+        cfg.google_email, cfg.google_password, cfg.google_totp_secret)
+    if result.get("status") == "ok" and result.get("cookies_exported"):
+        result["poll"] = await poller.poll_once("after_auto_login")
     status = 409 if result.get("status") in ("busy", "cooldown") else 200
     return web.json_response(result, status=status)
 
