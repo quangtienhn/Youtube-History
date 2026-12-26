@@ -19,6 +19,9 @@ class Config:
     poll_schedule_enabled: bool = True
     history_depth: int = 200
     sensitive_alert_enabled: bool = True
+    sensitive_alert_event_enabled: bool = True
+    sensitive_alert_notification_enabled: bool = True
+    clip_event_enabled: bool = False
     sensitive_keywords: list[str] = field(
         default_factory=lambda: list(DEFAULT_SENSITIVE_KEYWORDS)
     )
@@ -73,8 +76,10 @@ def load_config() -> Config:
             pass
         if isinstance(opts.get("poll_schedule_enabled"), bool):
             cfg.poll_schedule_enabled = opts["poll_schedule_enabled"]
-        if isinstance(opts.get("sensitive_alert_enabled"), bool):
-            cfg.sensitive_alert_enabled = opts["sensitive_alert_enabled"]
+        for key in ("sensitive_alert_enabled", "sensitive_alert_event_enabled",
+                    "sensitive_alert_notification_enabled", "clip_event_enabled"):
+            if isinstance(opts.get(key), bool):
+                setattr(cfg, key, opts[key])
         if isinstance(opts.get("poll_schedule"), list):
             cfg.poll_schedule = [
                 str(v).strip() for v in opts["poll_schedule"] if str(v).strip()

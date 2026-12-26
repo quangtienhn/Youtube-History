@@ -147,13 +147,58 @@ class CleanupBatchTest(unittest.TestCase):
             self.assertEqual(store.delete_largest_batch_today(), {"deleted": 0})
 
 
+class AlertHistoryHealthTest(unittest.TestCase):
+    def test_matched_keyword_filter_counts_and_attempt_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            store = Store(tmp / "stats.db", tmp / "snapshots")
+            now = datetime(2026, 12, 26, 10, 0, tzinfo=SAIGON)
+            clips = [Clip("a", "Clip A", ""), Clip("b", "Clip B", "Kênh B")]
+            store.record_events(clips, now, ["cờ bạc", ""])
+            store.record_events([Clip("c", "Clip C", "K")], now, ["cờ bạc"])
+            rows = store.clips_for_date("2026-12-26", alerts_only=True)
+            self.assertEqual([r["video_id"] for r in rows], ["a", "c"])
+            self.assertEqual(rows[0]["matched_keyword"], "cờ bạc")
+            self.assertEqual(store.keyword_counts(),
+                             [{"keyword": "cờ bạc", "count": 2}])
+            for _ in range(3):
+                self.assertEqual(
+                    [r["video_id"] for r in store.events_missing_channel()], ["a"])
+                store.mark_channel_attempt("a")
+            self.assertEqual(store.events_missing_channel(), [])
+
+    def test_poll_health_and_migration(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            db = tmp / "stats.db"
+            conn = sqlite3.connect(db)
+            conn.execute("CREATE TABLE events (id INTEGER PRIMARY KEY"
+                         " AUTOINCREMENT, video_id TEXT NOT NULL,"
+                         " title TEXT NOT NULL, channel TEXT NOT NULL"
+                         " DEFAULT '', url TEXT NOT NULL DEFAULT '',"
+                         " duration REAL, first_seen_at TEXT NOT NULL,"
+                         " seen_date TEXT NOT NULL)")
+            conn.commit(); conn.close()
+            store = Store(db, tmp / "snapshots")  # migrates old schema
+            now = datetime(2026, 12, 26, 10, 0, tzinfo=SAIGON)
+            store.record_events([Clip("a", "A", "K")], now, ["x"])
+            store.record_poll(now, "ok", entries=49)
+            store.record_poll(now, "error", "boom")
+            store.record_poll(now, "need_login", "dead")
+            health = store.poll_health()
+            self.assertEqual(health["consecutive_failed_polls"], 2)
+            self.assertEqual(health["last_entries"], 0)
+            self.assertIsNotNone(health["last_ok_poll_at"])
+
+
 class YamlTest(unittest.TestCase):
     def test_config_yaml(self):
         import yaml
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.7.0")
+        self.assertEqual(str(cfg["version"]), "0.7.1")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)
@@ -176,6 +221,9 @@ class YamlTest(unittest.TestCase):
         self.assertEqual(cfg["schema"]["sensitive_keywords"], ["str"])
         self.assertEqual(cfg["schema"]["exclude_keywords"], ["str"])
         self.assertEqual(cfg["schema"]["sensitive_alert_enabled"], "bool")
+        self.assertTrue(cfg["options"]["sensitive_alert_event_enabled"])
+        self.assertTrue(cfg["options"]["sensitive_alert_notification_enabled"])
+        self.assertFalse(cfg["options"]["clip_event_enabled"])
 
     def test_repository_yaml(self):
         import yaml

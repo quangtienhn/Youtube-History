@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS events (
     url TEXT NOT NULL DEFAULT '',
     duration REAL,
     first_seen_at TEXT NOT NULL,
-    seen_date TEXT NOT NULL
+    seen_date TEXT NOT NULL,
+    matched_keyword TEXT NOT NULL DEFAULT '',
+    channel_attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_events_date ON events(seen_date, first_seen_at);
 CREATE TABLE IF NOT EXISTS polls (
@@ -61,6 +63,14 @@ class Store:
         self.snapshots_dir.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            # Migrations for pre-0.7.1 databases.
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+            if "matched_keyword" not in cols:
+                conn.execute("ALTER TABLE events ADD COLUMN matched_keyword"
+                             " TEXT NOT NULL DEFAULT ''")
+            if "channel_attempts" not in cols:
+                conn.execute("ALTER TABLE events ADD COLUMN channel_attempts"
+                             " INTEGER NOT NULL DEFAULT 0")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_file, timeout=10)
@@ -115,18 +125,21 @@ class Store:
                 continue
 
     # ---- events / polls ------------------------------------------------
-    def record_events(self, clips: list[Clip], seen_at: datetime) -> int:
+    def record_events(self, clips: list[Clip], seen_at: datetime,
+                      matched_keywords: list[str] | None = None) -> int:
         if not clips:
             return 0
         seen_date = seen_at.strftime("%Y-%m-%d")
         with self._lock, self._connect() as conn:
             conn.executemany(
-                "INSERT INTO events(video_id,title,channel,url,duration,first_seen_at,seen_date)"
-                " VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO events(video_id,title,channel,url,duration,"
+                "first_seen_at,seen_date,matched_keyword)"
+                " VALUES(?,?,?,?,?,?,?,?)",
                 [
                     (c.video_id, c.title, c.channel, c.url, c.duration,
-                     seen_at.isoformat(), seen_date)
-                    for c in clips
+                     seen_at.isoformat(), seen_date,
+                     (matched_keywords[i] if matched_keywords else "") or "")
+                    for i, c in enumerate(clips)
                 ],
             )
         return len(clips)
@@ -136,7 +149,8 @@ class Store:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 "SELECT id,video_id,title,url FROM events"
-                " WHERE channel='' ORDER BY id DESC LIMIT ?",
+                " WHERE channel='' AND channel_attempts < 3"
+                " ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
@@ -198,6 +212,41 @@ class Store:
             )
             return cur.rowcount
 
+    def mark_channel_attempt(self, video_id: str) -> None:
+        """Count a failed oEmbed lookup; backfill stops after 3 tries."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "UPDATE events SET channel_attempts=channel_attempts+1"
+                " WHERE video_id=? AND channel=''", (video_id,))
+
+    def keyword_counts(self) -> list[dict]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT matched_keyword AS keyword, COUNT(*) AS count"
+                " FROM events WHERE matched_keyword<>''"
+                " GROUP BY matched_keyword ORDER BY count DESC, keyword"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def poll_health(self) -> dict:
+        with self._lock, self._connect() as conn:
+            ok = conn.execute(
+                "SELECT finished_at FROM polls WHERE status='ok'"
+                " ORDER BY id DESC LIMIT 1").fetchone()
+            recent = conn.execute(
+                "SELECT status, entries_count FROM polls"
+                " ORDER BY id DESC LIMIT 100").fetchall()
+        failures = 0
+        for row in recent:
+            if row["status"] == "ok":
+                break
+            failures += 1
+        return {
+            "last_ok_poll_at": ok["finished_at"] if ok else None,
+            "consecutive_failed_polls": failures,
+            "last_entries": recent[0]["entries_count"] if recent else None,
+        }
+
     def record_poll(self, started: datetime, status: str, detail: str = "",
                     entries: int = 0, new_events: int = 0) -> None:
         with self._lock, self._connect() as conn:
@@ -208,11 +257,13 @@ class Store:
                  entries, new_events),
             )
 
-    def clips_for_date(self, date_str: str) -> list[dict]:
+    def clips_for_date(self, date_str: str, alerts_only: bool = False) -> list[dict]:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
-                "SELECT video_id,title,channel,url,duration,first_seen_at FROM events"
-                " WHERE seen_date=? ORDER BY first_seen_at, id",
+                "SELECT video_id,title,channel,url,duration,first_seen_at,"
+                "matched_keyword FROM events WHERE seen_date=?"
+                + (" AND matched_keyword<>''" if alerts_only else "")
+                + " ORDER BY first_seen_at, id",
                 (date_str,),
             ).fetchall()
         return [dict(r) for r in rows]

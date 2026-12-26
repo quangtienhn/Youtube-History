@@ -46,3 +46,18 @@ configuration:
       Bật/tắt lịch poll theo khung giờ mà không xoá các khung đã
       khai. Tắt = poll cố định theo chu kỳ ở trên; các khung vẫn
       được giữ để bật lại sau.
+  sensitive_alert_event_enabled:
+    name: Event HA khi clip nhạy cảm
+    description: >-
+      Bắn event HA youtube_history_sensitive_clip cho clip khớp từ
+      khoá. Tắt nếu chỉ muốn nhận thông báo.
+  sensitive_alert_notification_enabled:
+    name: Thông báo khi clip nhạy cảm
+    description: >-
+      Gửi persistent notification cho clip khớp từ khoá. Tắt nếu
+      automation đã chuyển tiếp event HA đi nơi khác.
+  clip_event_enabled:
+    name: Event cho mọi clip ghi nhận
+    description: >-
+      Bắn event HA youtube_history_clip cho mọi clip được ghi nhận
+      (kể cả xem lại). Mặc định tắt để tránh spam automation.

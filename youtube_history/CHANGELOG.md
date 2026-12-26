@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.1
+
+- **Sức khoẻ phiên + lịch sử cảnh báo + event HA.** Panel hiện dòng
+  sức khoẻ phiên (poll OK gần nhất, lỗi liên tiếp, tuổi cookie,
+  refresh cookie gần nhất, mục/depth). Từ khoá khớp lưu vào
+  `matched_keyword` (migration tự động), panel lọc **Chỉ clip cảnh
+  báo** + số lần khớp theo từ khoá; tắt riêng event/notification
+  cảnh báo qua `sensitive_alert_event_enabled` /
+  `sensitive_alert_notification_enabled` (mặc định bật như trước).
+  Event mới `youtube_history_clip` cho mọi clip (option
+  `clip_event_enabled`, mặc định tắt) và `youtube_history_session`
+  khi phiên chuyển `NEED_LOGIN`/hồi phục. Nút dọn đợt bất thường
+  vào mục **Nâng cao**; oEmbed bù kênh thử tối đa 3 lần/clip. /
+  **Session health + alert history + HA events.** Panel session-health
+  line (last OK poll, consecutive failures, cookie age, last refresh,
+  entries/depth). Matched keywords stored in `matched_keyword`
+  (automatic migration), **Alert clips only** filter + per-keyword
+  counts; alert event/notification toggle separately (both on by
+  default). New `youtube_history_clip` event per recorded clip
+  (`clip_event_enabled`, off by default) and `youtube_history_session`
+  on `NEED_LOGIN`/recovery transitions. Cleanup button moved under
+  **Advanced**; oEmbed channel backfill capped at 3 attempts per clip.
+
 ## 0.7.0
 
 - **Bản gọn để dùng hằng ngày.** Bỏ hẳn trích xuất My Activity và

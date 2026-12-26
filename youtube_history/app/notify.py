@@ -14,6 +14,8 @@ log = logging.getLogger(__name__)
 
 NOTIFICATION_ID = "youtube_history_need_login"
 SENSITIVE_EVENT = "youtube_history_sensitive_clip"
+CLIP_EVENT = "youtube_history_clip"
+SESSION_EVENT = "youtube_history_session"
 
 
 def _post(path: str, payload: dict) -> bool:
@@ -58,13 +60,22 @@ def notify_need_login() -> bool:
     )
 
 
-def alert_sensitive_clip(data: dict) -> bool:
+def fire_clip_event(data: dict) -> bool:
+    return _post(f"events/{CLIP_EVENT}", data)
+
+
+def fire_session_event(data: dict) -> bool:
+    return _post(f"events/{SESSION_EVENT}", data)
+
+
+def alert_sensitive_clip(data: dict, send_event: bool = True,
+                         send_notification: bool = True) -> bool:
     """Fire HA event + persistent notification for a sensitive clip.
 
     `data` keys: video_id, title, channel, url, keyword, seen_at.
     Returns True if the event was delivered.
     """
-    event_ok = _post(f"events/{SENSITIVE_EVENT}", data)
+    event_ok = _post(f"events/{SENSITIVE_EVENT}", data) if send_event else False
     channel = data.get("channel") or ""
     keyword = data.get("keyword", "")
     message = (
@@ -74,12 +85,13 @@ def alert_sensitive_clip(data: dict) -> bool:
         + (f" — kênh/channel: {channel}" if channel else "")
         + f"\n{data.get('url', '')}"
     )
-    _post(
-        "services/persistent_notification/create",
-        {
-            "title": "YouTube History: clip nhạy cảm vừa được mở / sensitive clip opened",
-            "message": message,
-            "notification_id": f"youtube_history_sensitive_{data.get('video_id', '')}",
-        },
-    )
+    if send_notification:
+        _post(
+            "services/persistent_notification/create",
+            {
+                "title": "YouTube History: clip nhạy cảm vừa được mở / sensitive clip opened",
+                "message": message,
+                "notification_id": f"youtube_history_sensitive_{data.get('video_id', '')}",
+            },
+        )
     return event_ok
