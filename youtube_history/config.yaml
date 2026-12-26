@@ -1,5 +1,5 @@
 name: YouTube History
-version: "0.7.0"
+version: "0.7.1"
 slug: youtube_history
 description: "Daily statistics of YouTube clips opened at home, from the watch history of a dedicated YouTube account, with sensitive-keyword alerts. / Thống kê các clip YouTube đã mở trong nhà theo ngày, từ lịch sử xem của một tài khoản YouTube riêng. Có cảnh báo clip nhạy cảm theo từ khoá tiếng Việt."
 url: https://github.com/quangtienhn/Youtube-History
@@ -25,6 +25,9 @@ options:
   poll_schedule_enabled: true
   history_depth: 200
   sensitive_alert_enabled: true
+  sensitive_alert_event_enabled: true
+  sensitive_alert_notification_enabled: true
+  clip_event_enabled: false
   sensitive_keywords:
     - "18+"
     - "người lớn"
@@ -79,6 +82,9 @@ schema:
   poll_schedule_enabled: bool
   history_depth: int(10,500)
   sensitive_alert_enabled: bool
+  sensitive_alert_event_enabled: bool
+  sensitive_alert_notification_enabled: bool
+  clip_event_enabled: bool
   sensitive_keywords:
     - str
   exclude_keywords:

@@ -46,3 +46,18 @@ configuration:
       Turn the time-of-day poll schedule on or off without deleting
       the frames. Off = fixed poll interval above; frames stay
       saved for when you turn it back on.
+  sensitive_alert_event_enabled:
+    name: Sensitive alert HA event
+    description: >-
+      Fire the youtube_history_sensitive_clip HA event for matched
+      clips. Turn off if you only want the notification.
+  sensitive_alert_notification_enabled:
+    name: Sensitive alert notification
+    description: >-
+      Send a persistent notification for matched clips. Turn off if
+      an automation already forwards the HA event elsewhere.
+  clip_event_enabled:
+    name: Event for every recorded clip
+    description: >-
+      Fire a youtube_history_clip HA event for every recorded clip
+      (rewatches included). Off by default to avoid automation spam.

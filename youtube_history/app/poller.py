@@ -9,6 +9,7 @@ Failure policy:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import datetime, timedelta
 from urllib.parse import quote
@@ -28,7 +29,12 @@ from .history import (
     suspicious_snapshot,
 )
 from .keywords import match_keyword
-from .notify import alert_sensitive_clip, notify_need_login
+from .notify import (
+    alert_sensitive_clip,
+    fire_clip_event,
+    fire_session_event,
+    notify_need_login,
+)
 from .schedule import interval_at, parse_schedule, sleep_seconds
 from .store import STATE_NEED_LOGIN, STATE_OK, Store
 
@@ -146,24 +152,33 @@ class Poller:
             ))
         for (video_id, clip), channel in zip(targets, channels):
             if not channel:
+                # Cap oEmbed retries for deleted/private clips.
+                self.store.mark_channel_attempt(video_id)
                 continue
             if clip is not None:
                 clip.channel = channel
             else:
                 self.store.update_channel(video_id, channel)
 
-    async def _alert_sensitive(self, new_clips: list[Clip], seen_at) -> int:
-        """Keyword-check newly recorded clips; fire HA event+notification."""
+    def _match_keywords(self, new_clips: list[Clip]) -> list[str]:
+        """Matched sensitive keyword per clip ('' = no match).
+
+        Always computed so alert history is stored even when alert
+        delivery is toggled off.
+        """
+        return [
+            match_keyword(clip.title, clip.channel,
+                          self.cfg.sensitive_keywords,
+                          self.cfg.exclude_keywords) or ""
+            for clip in new_clips
+        ]
+
+    async def _alert_sensitive(self, new_clips: list[Clip], seen_at,
+                               matched: list[str]) -> int:
         if not self.cfg.sensitive_alert_enabled:
             return 0
         alerts = 0
-        for clip in new_clips:
-            keyword = match_keyword(
-                clip.title,
-                clip.channel,
-                self.cfg.sensitive_keywords,
-                self.cfg.exclude_keywords,
-            )
+        for clip, keyword in zip(new_clips, matched):
             if not keyword:
                 continue
             alerts += 1
@@ -179,8 +194,34 @@ class Poller:
                 "keyword": keyword,
                 "seen_at": seen_at.isoformat(),
             }
-            await asyncio.to_thread(alert_sensitive_clip, data)
+            await asyncio.to_thread(
+                alert_sensitive_clip, data,
+                self.cfg.sensitive_alert_event_enabled,
+                self.cfg.sensitive_alert_notification_enabled,
+            )
         return alerts
+
+    async def _fire_clip_events(self, new_clips: list[Clip], seen_at,
+                                matched: list[str]) -> None:
+        if not self.cfg.clip_event_enabled:
+            return
+        for clip, keyword in zip(new_clips, matched):
+            await asyncio.to_thread(fire_clip_event, {
+                "video_id": clip.video_id,
+                "title": clip.title,
+                "channel": clip.channel,
+                "url": clip.url,
+                "duration": clip.duration,
+                "matched_keyword": keyword,
+                "seen_at": seen_at.isoformat(),
+            })
+
+    def _record_refresh(self, status: str, detail: str = "") -> None:
+        self.store.set_state("last_cookie_refresh", json.dumps({
+            "at": self.store.now().isoformat(),
+            "status": status,
+            "detail": detail[:300],
+        }, ensure_ascii=False))
 
     def _set_need_login(self, reason: str) -> None:
         already = self.store.get_state("session_state") == STATE_NEED_LOGIN
@@ -188,6 +229,12 @@ class Poller:
         self.store.set_state("session_detail", reason[:500])
         if not already:
             notify_need_login()
+            fire_session_event({
+                "state": STATE_NEED_LOGIN,
+                "previous_state": "OK",
+                "detail": reason[:300],
+                "at": self.store.now().isoformat(),
+            })
 
     async def poll_once(self, reason: str = "scheduled") -> dict:
         if self._poll_lock.locked():
@@ -211,16 +258,20 @@ class Poller:
             log.warning("yt-dlp auth failure, trying cookie refresh: %s", stderr.strip()[-300:])
             try:
                 await self.browser.refresh_cookies()
+                self._record_refresh("ok")
             except NeedLogin as exc:
+                self._record_refresh("need_login", str(exc))
                 self._set_need_login(str(exc))
                 self.store.record_poll(started, "need_login", str(exc))
                 self.last_result = {"status": "need_login", "detail": str(exc)}
                 return self.last_result
             except BrowserBusy as exc:
+                self._record_refresh("busy", str(exc))
                 self.store.record_poll(started, "busy", str(exc))
                 self.last_result = {"status": "busy", "detail": str(exc)}
                 return self.last_result
             except Exception as exc:  # noqa: BLE001
+                self._record_refresh("error", str(exc))
                 log.exception("Cookie refresh failed")
                 self.store.record_poll(started, "error", f"refresh: {exc}")
                 self.last_result = {"status": "error", "detail": f"Làm mới cookie lỗi / cookie refresh failed: {exc}"}
@@ -289,8 +340,10 @@ class Poller:
         # Baseline poll: new_clips is empty, so old clips never alert;
         # backfill still fills channels for events recorded earlier.
         await self._enrich_channels(new_clips)
-        recorded = self.store.record_events(new_clips, seen_at)
-        alerts = await self._alert_sensitive(new_clips, seen_at)
+        matched = self._match_keywords(new_clips)
+        recorded = self.store.record_events(new_clips, seen_at, matched)
+        alerts = await self._alert_sensitive(new_clips, seen_at, matched)
+        await self._fire_clip_events(new_clips, seen_at, matched)
         # Panel view: what yt-dlp returned, in snapshot order, with
         # each clip's latest recorded poll time.
         debug = snapshot_debug(
@@ -301,6 +354,13 @@ class Poller:
         )
         self.store.save_snapshot_debug(debug)
         self.store.save_snapshot(clips, seen_at)
+        if self.store.get_state("session_state") == STATE_NEED_LOGIN:
+            fire_session_event({
+                "state": STATE_OK,
+                "previous_state": STATE_NEED_LOGIN,
+                "detail": "",
+                "at": seen_at.isoformat(),
+            })
         self.store.set_state("session_state", STATE_OK)
         self.store.set_state("session_detail", "")
         self.store.set_state("last_poll_at", seen_at.isoformat())

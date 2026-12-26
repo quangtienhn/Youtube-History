@@ -32,12 +32,16 @@
   <div><span data-i18n="session"></span>: <b id="session">…</b> <span id="sessionDetail" class="muted"></span></div>
   <div><span data-i18n="lastPoll"></span>: <span id="lastPoll">…</span></div>
   <div id="scheduleLine" class="muted"></div>
+  <div id="healthLine" class="muted"></div>
   <div><span data-i18n="today"></span>: <b id="todayCount">…</b> <span data-i18n="clipsUnit"></span></div>
   <p class="muted" id="noteText"></p>
   <button id="btnPoll"></button>
   <button id="btnLogin" class="secondary"></button>
-  <button id="btnCleanup" class="secondary"></button>
   <span id="msg" class="muted"></span>
+  <details style="margin-top:10px">
+    <summary data-i18n="advanced"></summary>
+    <p><button id="btnCleanup" class="secondary"></button></p>
+  </details>
 </div>
 
 <div class="card" id="snapshotCard">
@@ -64,6 +68,8 @@
   <h2 data-i18n="listHeading"></h2>
   <input type="date" id="datePicker">
   <button id="btnLoad" class="secondary"></button>
+  <label class="muted"><input type="checkbox" id="alertsOnly"> <span data-i18n="alertsOnly"></span></label>
+  <div id="keywordCounts" class="muted"></div>
   <a id="exportCsv" href="#"></a> · <a id="exportJson" href="#"></a>
   <table>
     <thead><tr><th data-i18n="colTime"></th><th data-i18n="colClip"></th><th data-i18n="colChannel"></th></tr></thead>
@@ -130,6 +136,16 @@ const STRINGS = {
     snapshotSummary: 'Poll lúc {time} · {entries} mục · {newCount} clip đã xem từ lượt trước',
     snapshotEmpty: 'Chưa có dữ liệu — bấm Poll ngay một lần.',
     colRecordedAt: 'Giờ poll ghi nhận',
+    advanced: 'Nâng cao',
+    alertsOnly: 'Chỉ clip cảnh báo',
+    healthLine: 'Poll OK gần nhất: {ok} · lỗi liên tiếp: {fails} · cookie {cookieAge} · refresh cookie: {refresh} · mục lần poll cuối: {entries}/{depth}',
+    healthNever: 'chưa có',
+    cookieAgeMin: '{n} phút tuổi',
+    cookieAgeHour: '{n} giờ tuổi',
+    cookieAgeDay: '{n} ngày tuổi',
+    refreshNone: 'chưa refresh',
+    keywordCounts: 'Từ khoá đã khớp: {list}',
+    keywordNone: 'Chưa có clip nào khớp từ khoá.',
     pollSuspicious: 'Poll bị từ chối để bảo vệ snapshot: {detail}. Lượt poll tốt tiếp theo sẽ bù.',
   },
   en: {
@@ -189,6 +205,16 @@ const STRINGS = {
     snapshotSummary: 'Polled at {time} · {entries} entries · {newCount} clip(s) watched since last poll',
     snapshotEmpty: 'No data yet — click Poll now once.',
     colRecordedAt: 'Recorded at poll',
+    advanced: 'Advanced',
+    alertsOnly: 'Alert clips only',
+    healthLine: 'Last OK poll: {ok} · consecutive failures: {fails} · cookie {cookieAge} · cookie refresh: {refresh} · last poll entries: {entries}/{depth}',
+    healthNever: 'never',
+    cookieAgeMin: '{n} min old',
+    cookieAgeHour: '{n} h old',
+    cookieAgeDay: '{n} d old',
+    refreshNone: 'never refreshed',
+    keywordCounts: 'Matched keywords: {list}',
+    keywordNone: 'No clip has matched a keyword yet.',
     pollSuspicious: 'Poll rejected to protect the snapshot: {detail}. The next healthy poll will catch up.',
   },
 };
@@ -278,6 +304,7 @@ function renderStatus() {
   $('todayCount').textContent = s.today_count;
   const minutes = s.current_interval_minutes ?? s.poll_minutes;
   $('noteText').textContent = t('note', {minutes});
+  renderHealth(s);
   $('scheduleLine').textContent = s.next_poll_at
     ? t('scheduleLine', {minutes,
         time: new Date(s.next_poll_at).toLocaleTimeString(t('locale'),
@@ -285,6 +312,31 @@ function renderStatus() {
     : t('scheduleLineNoNext', {minutes});
 }
 
+function cookieAgeText(sec) {
+  if (sec === null || sec === undefined) return t('healthNever');
+  if (sec < 3600) return t('cookieAgeMin', {n: Math.max(1, Math.round(sec / 60))});
+  if (sec < 86400) return t('cookieAgeHour', {n: Math.round(sec / 360) / 10});
+  return t('cookieAgeDay', {n: Math.round(sec / 8640) / 10});
+}
+function renderHealth(s) {
+  const h = s.session_health || {};
+  const refresh = h.last_cookie_refresh
+    ? h.last_cookie_refresh.status + ' ' + new Date(h.last_cookie_refresh.at)
+        .toLocaleTimeString(t('locale'), {hour:'2-digit', minute:'2-digit'})
+    : t('refreshNone');
+  $('healthLine').textContent = t('healthLine', {
+    ok: h.last_ok_poll_at ? new Date(h.last_ok_poll_at).toLocaleString(t('locale')) : t('healthNever'),
+    fails: h.consecutive_failed_polls ?? 0,
+    cookieAge: cookieAgeText(h.cookie_age_seconds),
+    refresh,
+    entries: h.last_entries ?? '—',
+    depth: h.history_depth ?? s.history_depth ?? '—',
+  });
+  const kc = s.keyword_counts || [];
+  $('keywordCounts').textContent = kc.length
+    ? t('keywordCounts', {list: kc.map(k => k.keyword + ' ×' + k.count).join(', ')})
+    : t('keywordNone');
+}
 function renderSnapshot() {
   const tbody = $('snapshotRows');
   tbody.innerHTML = '';
@@ -347,6 +399,12 @@ function renderClips() {
     const a = tr.querySelector('a');
     a.href = c.url; a.textContent = c.title;
     tr.children[2].textContent = c.channel || '';
+    if (c.matched_keyword) {
+      const badge = document.createElement('div');
+      badge.className = 'bad';
+      badge.textContent = '⚠️ ' + c.matched_keyword;
+      tr.children[1].appendChild(badge);
+    }
     tbody.appendChild(tr);
   }
 }
@@ -355,7 +413,7 @@ async function loadClips() {
   const date = $('datePicker').value || today;
   $('exportCsv').href = 'api/export?format=csv&date=' + date;
   $('exportJson').href = 'api/export?format=json&date=' + date;
-  const r = await fetch('api/clips?date=' + date);
+  const r = await fetch('api/clips?date=' + date + ($('alertsOnly').checked ? '&alerts=1' : ''));
   const data = await r.json();
   lastClips = data.clips;
   renderClips();
@@ -432,6 +490,7 @@ $('btnCancel').onclick = async () => {
 };
 
 $('btnLoad').onclick = loadClips;
+$('alertsOnly').onchange = loadClips;
 applyLanguage();
 refreshStatus();
 setInterval(refreshStatus, 60000);

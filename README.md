@@ -97,6 +97,9 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
 | `poll_schedule_enabled` | true | Bật/tắt lịch khung giờ (tắt = poll cố định, khung vẫn giữ) |
 | `history_depth` | 200 | Số mục lịch sử gần nhất lấy mỗi lần poll |
 | `sensitive_alert_enabled` | true | Cảnh báo clip nhạy cảm theo từ khoá |
+| `sensitive_alert_event_enabled` | true | Bắn event HA khi clip nhạy cảm |
+| `sensitive_alert_notification_enabled` | true | Gửi persistent notification khi clip nhạy cảm |
+| `clip_event_enabled` | false | Bắn event `youtube_history_clip` cho mọi clip ghi nhận |
 | `sensitive_keywords` | 40 từ khoá mẫu | Từ khoá cảnh báo (trẻ dưới 10 tuổi), sửa trong Configuration |
 | `exclude_keywords` | 5 từ khoá mẫu | Từ khoá loại trừ, khớp là không cảnh báo |
 
@@ -125,6 +128,13 @@ sẽ kích hoạt event HA `youtube_history_sensitive_clip` và persistent
 notification trong HA. Dùng automation trigger theo event để gửi thông
 báo về điện thoại/Zalo. Chi tiết và automation mẫu: xem DOCS.md của add-on.
 Cảnh báo chậm tối đa một chu kỳ poll và chỉ dựa trên tiêu đề/tên kênh.
+Từ 0.7.1, từ khoá đã khớp được lưu cùng sự kiện: panel lọc được
+**Chỉ clip cảnh báo**, hiện số lần khớp theo từng từ khoá, và
+event/notification tắt riêng được. Bật `clip_event_enabled` để nhận
+event `youtube_history_clip` cho mọi clip; phiên chuyển
+`NEED_LOGIN`/hồi phục bắn event `youtube_history_session`. Panel cũng
+hiện dòng sức khoẻ phiên (poll OK gần nhất, lỗi liên tiếp, tuổi
+cookie, refresh gần nhất, số mục/depth).
 Panel có nút chuyển ngôn ngữ **VI | EN** (mặc định tiếng Việt, nhớ lựa
 chọn); thông báo trong HA hiển thị song ngữ Việt/Anh. Danh sách từ khoá
 mẫu là tiếng Việt, hướng tới trẻ dưới 10 tuổi, sửa/thêm được trong
@@ -252,6 +262,9 @@ from **Local apps**.
 | `poll_schedule_enabled` | true | Poll schedule on/off (off = fixed interval, frames stay saved) |
 | `history_depth` | 200 | Most recent history entries fetched per poll |
 | `sensitive_alert_enabled` | true | Sensitive-clip keyword alerts |
+| `sensitive_alert_event_enabled` | true | Fire the HA event for sensitive clips |
+| `sensitive_alert_notification_enabled` | true | Send a persistent notification for sensitive clips |
+| `clip_event_enabled` | false | Fire `youtube_history_clip` for every recorded clip |
 | `sensitive_keywords` | 40 preset keywords | Alert keywords (children under 10), editable in Configuration |
 | `exclude_keywords` | 5 preset keywords | Exclude keywords; a match suppresses the alert |
 
@@ -283,6 +296,14 @@ A new clip whose title/channel matches a Vietnamese keyword
 Use an automation triggered by that event to notify your phone/Zalo.
 See the add-on's DOCS.md for details and a sample automation. Alerts
 lag by up to one poll interval and rely only on title/channel name.
+Since 0.7.1 the matched keyword is stored with each event: the panel
+can filter to **Alert clips only**, shows per-keyword match counts,
+and the event/notification can be toggled separately. Enable
+`clip_event_enabled` for a `youtube_history_clip` event per recorded
+clip; session transitions to `NEED_LOGIN`/recovery fire
+`youtube_history_session`. The panel also shows a session-health line
+(last OK poll, consecutive failures, cookie age, last refresh,
+entries/depth).
 The panel has a **VI | EN** language toggle (Vietnamese by default,
 choice remembered); HA notifications are shown bilingually
 (Vietnamese/English). The preset keywords are Vietnamese, aimed at

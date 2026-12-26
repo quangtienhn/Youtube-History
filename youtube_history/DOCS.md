@@ -30,6 +30,9 @@ hiện trong danh sách theo ngày.
 | `poll_schedule_enabled` | true | Bật/tắt lịch khung giờ (tắt = poll cố định theo `poll_minutes`, khung vẫn giữ) |
 | `history_depth` | 200 | Số mục lịch sử gần nhất mỗi lần poll (10–500) |
 | `sensitive_alert_enabled` | true | Bật/tắt cảnh báo từ khoá nhạy cảm |
+| `sensitive_alert_event_enabled` | true | Bắn event HA khi clip nhạy cảm |
+| `sensitive_alert_notification_enabled` | true | Gửi persistent notification khi clip nhạy cảm |
+| `clip_event_enabled` | false | Bắn event `youtube_history_clip` cho mọi clip ghi nhận |
 | `sensitive_keywords` | 40 từ khoá mẫu | Danh sách từ khoá cảnh báo, sửa/thêm trong tab Configuration của add-on |
 | `exclude_keywords` | 5 từ khoá mẫu | Từ khoá loại trừ: khớp là không cảnh báo |
 
@@ -109,10 +112,43 @@ không chặn được clip đang phát; chỉ khớp tiêu đề/tên kênh, n�
 tiếng Anh, tiếng lóng ngoài danh sách, hoặc nội dung nhạy cảm mà tiêu đề
 vô hại sẽ lọt; từ 0.6.0 xem lại cũng báo lại.
 
+
+Từ 0.7.1: từ khoá đã khớp lưu vào cột `matched_keyword` của sự kiện;
+panel lọc **Chỉ clip cảnh báo** và hiện số lần khớp theo từng từ
+khoá để rà báo oan. `sensitive_alert_event_enabled` /
+`sensitive_alert_notification_enabled` tắt riêng event hoặc
+notification (mặc định cả hai bật như trước).
+
+### Event HA (0.7.1)
+
+- `youtube_history_sensitive_clip`: `video_id`, `title`, `channel`,
+  `url`, `keyword`, `seen_at`.
+- `youtube_history_clip` (chỉ khi `clip_event_enabled` bật, mặc định
+  tắt): `video_id`, `title`, `channel`, `url`, `duration`,
+  `matched_keyword`, `seen_at` — cho mọi clip ghi nhận, kể cả xem lại.
+- `youtube_history_session`: `state` (`NEED_LOGIN` hoặc `OK`),
+  `previous_state`, `detail`, `at` — chỉ bắn khi chuyển trạng thái.
+
+Automation mẫu báo khi phiên chết:
+
+```yaml
+alias: YouTube History cần đăng nhập lại
+trigger:
+  - platform: event
+    event_type: youtube_history_session
+    event_data:
+      state: NEED_LOGIN
+action:
+  - service: notify.mobile_app_dien_thoai_cua_ban
+    data:
+      title: "YouTube History cần đăng nhập lại"
+      message: "{{ trigger.event.data.detail }}"
+```
+
 ### Dọn đợt ghi nhận bất thường
 
 Nếu một lần poll ghi nhận hàng loạt clip cũ vào hôm nay (lỗi của bản
-trước v0.2.1 khi tăng `history_depth`), mở panel và bấm **Dọn đợt ghi
+trước v0.2.1 khi tăng `history_depth`), mở panel, mở mục **Nâng cao** và bấm **Dọn đợt ghi
 nhận bất thường**. Add-on tìm phút hôm nay có nhiều clip được ghi nhất;
 nếu từ 20 clip trở lên, hộp xác nhận hiện số lượng và giờ để bạn duyệt
 trước khi xoá. Chỉ đúng đợt đó bị xoá, các clip khác giữ nguyên. Không
@@ -124,11 +160,15 @@ song ngữ Việt/Anh. Tên tuỳ chọn trong tab Configuration hiển thị th
 ngôn ngữ của Home Assistant (bản dịch en/vi kèm theo add-on).
 
 Tên kênh được lấy qua YouTube oEmbed cho từng clip mới và tự bù dần cho
-các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll).
+các clip cũ còn trống kênh (tối đa 50 clip mỗi lần poll; clip xoá/
+private thử tối đa 3 lần rồi bỏ qua).
 
 ### Trạng thái phiên
 
 - **OK**: poll gần nhất thành công.
+- Panel hiện dòng sức khoẻ phiên: poll OK gần nhất, số lượt poll lỗi
+  liên tiếp, tuổi file cookie, kết quả/giờ refresh cookie gần nhất, số
+  mục lần poll cuối so với `history_depth`.
 - **CẦN ĐĂNG NHẬP LẠI**: cookie/profile đã chết hoặc Google đòi xác minh.
   Add-on gửi một thông báo trong HA (không spam). Mở panel, bấm
   **Đăng nhập / Làm mới phiên**, đăng nhập lại, bấm **Xong**.
@@ -231,6 +271,9 @@ afterwards appear in the per-day list.
 | `poll_schedule_enabled` | true | Poll schedule on/off (off = fixed `poll_minutes`, frames stay saved) |
 | `history_depth` | 200 | Most recent history entries per poll (10-500) |
 | `sensitive_alert_enabled` | true | Enable/disable sensitive-keyword alerts |
+| `sensitive_alert_event_enabled` | true | Fire the HA event for sensitive clips |
+| `sensitive_alert_notification_enabled` | true | Send a persistent notification for sensitive clips |
+| `clip_event_enabled` | false | Fire `youtube_history_clip` for every recorded clip |
 | `sensitive_keywords` | 40 preset keywords | Alert keyword list, edit/extend in the add-on Configuration tab |
 | `exclude_keywords` | 5 preset keywords | Exclude keywords: a match suppresses the alert |
 
@@ -319,11 +362,45 @@ sensitive content with an innocent title will slip through;
 rewatching a clip already in the recent snapshot does not alert
 again.
 
+
+Since 0.7.1 the matched keyword is stored in the event's
+`matched_keyword` column; the panel filters to **Alert clips only**
+and shows per-keyword match counts for false-positive review.
+`sensitive_alert_event_enabled` /
+`sensitive_alert_notification_enabled` toggle the event and the
+notification separately (both on by default, as before).
+
+### HA events (0.7.1)
+
+- `youtube_history_sensitive_clip`: `video_id`, `title`, `channel`,
+  `url`, `keyword`, `seen_at`.
+- `youtube_history_clip` (only with `clip_event_enabled`, off by
+  default): `video_id`, `title`, `channel`, `url`, `duration`,
+  `matched_keyword`, `seen_at` — every recorded clip, rewatches
+  included.
+- `youtube_history_session`: `state` (`NEED_LOGIN` or `OK`),
+  `previous_state`, `detail`, `at` — transitions only.
+
+Sample automation for a dead session:
+
+```yaml
+alias: YouTube History re-login required
+trigger:
+  - platform: event
+    event_type: youtube_history_session
+    event_data:
+      state: NEED_LOGIN
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      title: "YouTube History re-login required"
+      message: "{{ trigger.event.data.detail }}"
+```
+
 ### Cleaning up an abnormal batch
 
 If one poll recorded a flood of old clips as today (the pre-v0.2.1 bug
-when raising `history_depth`), open the panel and click **Dọn đợt ghi
-nhận bất thường** (Clean up abnormal batch). The add-on finds the
+when raising `history_depth`), open the panel, expand **Advanced** and click **Clean up abnormal batch**. The add-on finds the
 minute today with the most recorded clips; if it has 20 or more, a
 confirmation dialog shows the count and time for you to approve
 before deleting. Only that batch is deleted, other clips are kept.
@@ -338,11 +415,14 @@ add-on).
 
 Channel names are fetched via YouTube oEmbed for each new clip and
 backfilled gradually for older clips still missing a channel (up to
-50 clips per poll).
+50 clips per poll; deleted/private clips are retried at most 3 times).
 
 ### Session status
 
 - **OK**: the most recent poll succeeded.
+- The panel shows a session-health line: last OK poll, consecutive
+  failed polls, cookie file age, last cookie-refresh result/time, and
+  last poll entry count versus `history_depth`.
 - **CẦN ĐĂNG NHẬP LẠI / RE-LOGIN REQUIRED**: the cookie/profile died
   or Google demands verification. The add-on sends one notification
   in HA (no spam). Open the panel, click **Đăng nhập / Làm mới

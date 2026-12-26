@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import logging
+import time
 from pathlib import Path
 
 from aiohttp import ClientSession, WSMsgType, web
@@ -73,8 +74,31 @@ async def api_status(request: web.Request) -> web.Response:
             **poller.schedule_status(),
             "history_depth": cfg.history_depth,
             "dates": store.recent_dates(),
+            "keyword_counts": store.keyword_counts(),
+            "session_health": _session_health(cfg, store),
         }
     )
+
+
+def _session_health(cfg: Config, store: Store) -> dict:
+    health = store.poll_health()
+    try:
+        cookie_age = max(0, int(time.time() - cfg.cookies_file.stat().st_mtime))
+    except OSError:
+        cookie_age = None
+    refresh = None
+    raw = store.get_state("last_cookie_refresh", "")
+    if raw:
+        try:
+            refresh = json.loads(raw)
+        except ValueError:
+            refresh = None
+    return {
+        **health,
+        "history_depth": cfg.history_depth,
+        "cookie_age_seconds": cookie_age,
+        "last_cookie_refresh": refresh,
+    }
 
 
 def _valid_date(value: str) -> bool:
@@ -87,7 +111,9 @@ async def api_clips(request: web.Request) -> web.Response:
     date = request.query.get("date") or store.now().strftime("%Y-%m-%d")
     if not _valid_date(date):
         return web.json_response({"error": "date must be YYYY-MM-DD"}, status=400)
-    return web.json_response({"date": date, "clips": store.clips_for_date(date)})
+    alerts_only = request.query.get("alerts") in ("1", "true")
+    return web.json_response({"date": date,
+                              "clips": store.clips_for_date(date, alerts_only)})
 
 
 async def api_export(request: web.Request) -> web.Response:
@@ -105,9 +131,9 @@ async def api_export(request: web.Request) -> web.Response:
         )
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["first_seen_at", "title", "channel", "url", "video_id"])
+    writer.writerow(["first_seen_at", "title", "channel", "url", "video_id", "matched_keyword"])
     for c in clips:
-        writer.writerow([c["first_seen_at"], c["title"], c["channel"], c["url"], c["video_id"]])
+        writer.writerow([c["first_seen_at"], c["title"], c["channel"], c["url"], c["video_id"], c.get("matched_keyword", "")])
     return web.Response(
         text=buf.getvalue(),
         content_type="text/csv",
