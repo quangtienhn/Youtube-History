@@ -173,16 +173,16 @@ private thử tối đa 3 lần rồi bỏ qua).
   Add-on gửi một thông báo trong HA (không spam). Mở panel, bấm
   **Đăng nhập / Làm mới phiên**, đăng nhập lại, bấm **Xong**.
 
-### Thử nghiệm giờ xem chính xác (0.7.2, chẩn đoán)
+### Giờ xem chính xác qua My Activity: đã đóng (0.7.3)
 
-Trong thẻ đăng nhập, mục gấp gọn **Thử nghiệm: đọc giờ xem chính
-xác từ My Activity** có nút **Thử đọc giờ xem My Activity trong
-phiên này**. Cách thử: đăng nhập tay trong khung đăng nhập, bấm
-nút, xem kết quả (cách đọc RPC/DOM, số lượt, giờ mới nhất/cũ
-nhất, 5 mẫu), rồi bấm **Xong — lưu phiên & poll thử**. Chỉ chẩn
-đoán: không ghi thống kê, không lịch tự động, không lưu mật
-khẩu; một lần thử mỗi 10 phút, gặp trang chào/xác minh là dừng
-ngay.
+Bản 0.7.2 từng có nút chẩn đoán đọc giờ xem từ My Activity trong
+phiên đăng nhập tay. Test thật 2026-12-26: khung đăng nhập mở ra
+đã đăng nhập và thấy lịch sử, nhưng bấm nút điều hướng sang My
+Activity làm Google huỷ phiên (signed-out), poll sau đó trả 0
+mục và guard snapshot giữ nguyên dữ liệu cũ. **Đang ở 0.7.2 thì
+đừng bấm nút đó**; hãy cập nhật 0.7.3 (đã gỡ nút) và đăng nhập
+lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
+trong add-on coi như đóng; giờ ghi nhận vẫn là giờ poll.
 
 ### Dữ liệu & backup
 
@@ -510,16 +510,18 @@ playback device. Rewatches are recorded again in watch order
 This is an unofficial mechanism (yt-dlp + cookies) and can break when
 YouTube changes.
 
-### Exact watch-time experiment (0.7.2, diagnostic)
+### Exact watch times via My Activity: closed (0.7.3)
 
-In the login card, the collapsible **Experiment: read exact watch
-times from My Activity** section has a **Try reading My Activity
-watch times in this session** button. To test: sign in manually
-in the login frame, click the button, read the result (RPC/DOM
-method, rows, newest/oldest, 5 samples), then click **Done —
-save session & test poll**. Diagnostic only: writes no
-statistics, no schedule, no stored password; one attempt per 10
-minutes, Welcome/verification stops immediately.
+v0.7.2 briefly had a diagnostic button reading watch times from
+My Activity inside the manual-login session. Real test
+2026-12-26: the login frame opened signed in with history
+visible, but pressing the button navigated to My Activity and
+Google invalidated the session (signed out); the next poll
+returned 0 entries and the snapshot guard kept existing data.
+**On 0.7.2, do not press that button**; update to 0.7.3 (button
+removed) and sign in manually again if the session broke.
+Exact times via My Activity inside the add-on are closed;
+recorded times remain poll times.
 
 ### v0.7.0: bản gọn, đăng nhập tay / clean release, manual login
 

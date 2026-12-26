@@ -22,7 +22,6 @@ from enum import Enum
 from pathlib import Path
 
 from .cookies import cdp_cookies_to_netscape, count_cookie_lines
-from . import myactivity_diag as diag
 
 log = logging.getLogger(__name__)
 
@@ -325,105 +324,6 @@ class BrowserManager:
                 self.mode = BrowserMode.IDLE
 
 
-    # ---- My Activity diagnostic (live login session only) --------------
-    async def run_myactivity_diag(self) -> dict:
-        """One diagnostic read inside the live manual-login session.
-
-        No DB writes. Navigates the current tab to My Activity, waits
-        for the real list, tries the page RPC then DOM extraction,
-        and returns the tab to YouTube history afterwards so the user
-        can press Done to export cookies + test poll.
-        """
-        import time as _time
-        from datetime import datetime
-
-        if self.mode is not BrowserMode.LOGIN:
-            raise BrowserBusy("Login browser is not running")
-        started = _time.monotonic()
-        diagnostics: dict = {}
-        async with self._lock:
-            ws, call = await self._cdp_session()
-            try:
-                await call("Page.enable")
-                await call("Runtime.enable")
-
-                async def evaluate(expr: str, await_promise: bool = False):
-                    result = await call("Runtime.evaluate", {
-                        "expression": expr, "returnByValue": True,
-                        "awaitPromise": await_promise})
-                    if result.get("exceptionDetails"):
-                        raise RuntimeError("page evaluate failed")
-                    return result.get("result", {}).get("value")
-
-                await call("Page.navigate", {"url": diag.MYACTIVITY_URL})
-                state: dict = {}
-                verdict = "loading"
-                deadline = _time.monotonic() + 25
-                while _time.monotonic() < deadline:
-                    await asyncio.sleep(1)
-                    raw = await evaluate(diag.PAGE_STATE_JS)
-                    state = json.loads(raw or "{}")
-                    verdict = diag.classify_page(state)
-                    if verdict != "loading":
-                        break
-                diagnostics.update({
-                    "page_state": verdict,
-                    "cards": state.get("cards", 0),
-                    "final_host_path": _host_path(state.get("url", "")),
-                })
-                if verdict != "ready":
-                    return {
-                        "status": verdict,
-                        "method": None, "rows": 0, "samples": [],
-                        "newest": None, "oldest": None,
-                        "elapsed_seconds": round(_time.monotonic() - started, 1),
-                        "diagnostics": diagnostics,
-                    }
-                # (a) RPC inside the signed-in page, last 2 days
-                now_epoch = int(_time.time())
-                rpc_raw = await evaluate(
-                    diag.rpc_fetch_js(now_epoch - 2 * 86400, now_epoch),
-                    await_promise=True)
-                rpc = json.loads(rpc_raw or "{}")
-                diagnostics["rpc_status"] = rpc.get("status")
-                diagnostics["rpc_length"] = rpc.get("length")
-                if rpc.get("error"):
-                    diagnostics["rpc_error"] = str(rpc["error"])[:120]
-                rows = []
-                if rpc.get("status") == 200 and rpc.get("text"):
-                    rows = diag.parse_rpc_response(rpc["text"])
-                if rows:
-                    return diag.summarise(
-                        "rpc", rows, _time.monotonic() - started, diagnostics)
-                # (b) DOM fallback with Load more (max 3)
-                load_more = 0
-                for _ in range(diag.MAX_LOAD_MORE):
-                    raw_rows = json.loads(await evaluate(diag.DOM_EXTRACT_JS) or "[]")
-                    rows = diag.parse_dom_rows(
-                        raw_rows, datetime.now(diag.VN_TZ))
-                    oldest = rows[-1]["watched_at"] if rows else None
-                    cutoff = (datetime.now(diag.VN_TZ)
-                              .replace(hour=0, minute=0, second=0, microsecond=0))
-                    from datetime import timedelta as _td
-                    if oldest and oldest < (cutoff - _td(days=1)).isoformat():
-                        break
-                    clicked = await evaluate(diag.LOAD_MORE_JS)
-                    if clicked != "clicked":
-                        break
-                    load_more += 1
-                    await asyncio.sleep(2)
-                else:
-                    raw_rows = json.loads(await evaluate(diag.DOM_EXTRACT_JS) or "[]")
-                    rows = diag.parse_dom_rows(raw_rows, datetime.now(diag.VN_TZ))
-                diagnostics["load_more_clicks"] = load_more
-                return diag.summarise(
-                    "dom", rows, _time.monotonic() - started, diagnostics)
-            finally:
-                try:
-                    await call("Page.navigate", {"url": HISTORY_URL})
-                except Exception:  # noqa: BLE001 - best effort return
-                    pass
-                await ws.close()
 
     async def cancel_login(self) -> None:
         if self.mode is BrowserMode.LOGIN:
@@ -460,8 +360,3 @@ class BrowserManager:
                 await self._stop_procs()
                 self.mode = BrowserMode.IDLE
 
-
-def _host_path(url: str) -> str:
-    from urllib.parse import urlparse
-    p = urlparse(url or "")
-    return f"{p.scheme}://{p.netloc}{p.path}" if p.netloc else ""
