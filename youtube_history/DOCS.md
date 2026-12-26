@@ -173,6 +173,17 @@ private thử tối đa 3 lần rồi bỏ qua).
   Add-on gửi một thông báo trong HA (không spam). Mở panel, bấm
   **Đăng nhập / Làm mới phiên**, đăng nhập lại, bấm **Xong**.
 
+### Thử nghiệm giờ xem chính xác (0.7.2, chẩn đoán)
+
+Trong thẻ đăng nhập, mục gấp gọn **Thử nghiệm: đọc giờ xem chính
+xác từ My Activity** có nút **Thử đọc giờ xem My Activity trong
+phiên này**. Cách thử: đăng nhập tay trong khung đăng nhập, bấm
+nút, xem kết quả (cách đọc RPC/DOM, số lượt, giờ mới nhất/cũ
+nhất, 5 mẫu), rồi bấm **Xong — lưu phiên & poll thử**. Chỉ chẩn
+đoán: không ghi thống kê, không lịch tự động, không lưu mật
+khẩu; một lần thử mỗi 10 phút, gặp trang chào/xác minh là dừng
+ngay.
+
 ### Dữ liệu & backup
 
 - `/data/stats.db` (SQLite): sự kiện clip theo ngày — được backup cùng HA.
@@ -498,6 +509,17 @@ playback device. Rewatches are recorded again in watch order
 (order-restoring rewatch sequences can be under-counted).
 This is an unofficial mechanism (yt-dlp + cookies) and can break when
 YouTube changes.
+
+### Exact watch-time experiment (0.7.2, diagnostic)
+
+In the login card, the collapsible **Experiment: read exact watch
+times from My Activity** section has a **Try reading My Activity
+watch times in this session** button. To test: sign in manually
+in the login frame, click the button, read the result (RPC/DOM
+method, rows, newest/oldest, 5 samples), then click **Done —
+save session & test poll**. Diagnostic only: writes no
+statistics, no schedule, no stored password; one attempt per 10
+minutes, Welcome/verification stops immediately.
 
 ### v0.7.0: bản gọn, đăng nhập tay / clean release, manual login
 
