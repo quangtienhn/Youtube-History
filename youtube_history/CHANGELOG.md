@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.2
+
+- **Thử nghiệm chẩn đoán giờ xem chính xác (không ghi DB).** Trong
+  thẻ đăng nhập có mục gấp gọn với nút **Thử đọc giờ xem My
+  Activity trong phiên này**: chỉ chạy khi trình duyệt đăng nhập
+  đang mở và người dùng đã đăng nhập tay; add-on mở My Activity
+  trong chính phiên sống đó, thử RPC nội bộ của trang cho 2 ngày
+  gần nhất rồi đọc DOM dự phòng, báo cách đọc/số lượt/giờ mới
+  nhất-cũ nhất/5 mẫu. Một lần thử mỗi 10 phút, timeout 90 giây,
+  gặp trang chào/xác minh là dừng ngay không thử lại, không lưu
+  mật khẩu, không ghi thống kê. Xong tab quay về YouTube history
+  để bấm **Xong — lưu phiên & poll thử**. / **Exact watch-time
+  diagnostic experiment (writes nothing).** A collapsible section
+  in the login card adds **Try reading My Activity watch times in
+  this session**: only while the login browser is open after manual
+  sign-in; opens My Activity inside that live session, tries the
+  page's own RPC for the last 2 days then DOM fallback, reports
+  method/rows/newest-oldest/5 samples. One attempt per 10 minutes,
+  90s timeout, Welcome/verification stops immediately with no
+  retry, no stored password, no statistics written. The tab then
+  returns to YouTube history for **Done — save session & test poll**.
+
 ## 0.7.1
 
 - **Sức khoẻ phiên + lịch sử cảnh báo + event HA.** Panel hiện dòng

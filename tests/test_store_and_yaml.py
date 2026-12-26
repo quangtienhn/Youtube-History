@@ -88,9 +88,11 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertIn("Recorded at poll", html)
         self.assertNotIn("Phân loại", html)
         self.assertNotIn("pollHistory", html)
-        self.assertNotIn("myactivity", html.lower())
+        self.assertIn("btnDiag", html)  # v0.7.2 diagnostic only
+        self.assertNotIn("google_password", html.lower())
         self.assertNotIn("poll_history", server)
-        self.assertNotIn("myactivity", server.lower())
+        self.assertIn("/api/myactivity/diag", server)
+        self.assertNotIn("google_password", server.lower())
 
 
 class CleanupBatchTest(unittest.TestCase):
@@ -198,7 +200,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.7.1")
+        self.assertEqual(str(cfg["version"]), "0.7.2")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)

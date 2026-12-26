@@ -140,6 +140,17 @@ chọn); thông báo trong HA hiển thị song ngữ Việt/Anh. Danh sách t�
 mẫu là tiếng Việt, hướng tới trẻ dưới 10 tuổi, sửa/thêm được trong
 tab Configuration của add-on.
 
+### Thử nghiệm giờ xem chính xác (0.7.2, chẩn đoán)
+
+Trong thẻ đăng nhập, mục gấp gọn **Thử nghiệm: đọc giờ xem chính
+xác từ My Activity** có nút **Thử đọc giờ xem My Activity trong
+phiên này**. Cách thử: đăng nhập tay trong khung đăng nhập, bấm
+nút, xem kết quả (cách đọc RPC/DOM, số lượt, giờ mới nhất/cũ
+nhất, 5 mẫu), rồi bấm **Xong — lưu phiên & poll thử**. Chỉ chẩn
+đoán: không ghi thống kê, không lịch tự động, không lưu mật
+khẩu; một lần thử mỗi 10 phút, gặp trang chào/xác minh là dừng
+ngay.
+
 ## Bảo mật / riêng tư
 
 - Chỉ dùng tài khoản YouTube riêng cho gia đình; bật 2FA cho tài khoản đó,
@@ -320,6 +331,17 @@ Configuration tab.
   accounts get admin rights.
 - Do not expose any add-on port to the internet. The add-on needs no
   port besides HA ingress.
+
+### Exact watch-time experiment (0.7.2, diagnostic)
+
+In the login card, the collapsible **Experiment: read exact watch
+times from My Activity** section has a **Try reading My Activity
+watch times in this session** button. To test: sign in manually
+in the login frame, click the button, read the result (RPC/DOM
+method, rows, newest/oldest, 5 samples), then click **Done —
+save session & test poll**. Diagnostic only: writes no
+statistics, no schedule, no stored password; one attempt per 10
+minutes, Welcome/verification stops immediately.
 
 ### v0.7.0: bản gọn, đăng nhập tay / clean release, manual login
 
