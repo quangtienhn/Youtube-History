@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.4
+
+- **Sửa panel trống nhãn khi mở trang (lỗi của 0.7.3).** Khi gỡ nút
+  chẩn đoán ở 0.7.3, đoạn khởi tạo panel bị cắt mất nên nhãn tĩnh
+  song ngữ không hiện và trạng thái không tự tải cho tới khi bấm
+  **Poll ngay**; reload lại trống. Bản này khôi phục khởi tạo lúc
+  tải trang (`applyLanguage()` + `refreshStatus()`, tự đặt ngày
+  mặc định và tải clip một lần) kèm test chống tái diễn. Poll và
+  dữ liệu không bị ảnh hưởng. / **Fixed blank panel labels on page
+  load (v0.7.3 regression).** Removing the diagnostic button in
+  0.7.3 also cut the panel init, so static bilingual labels stayed
+  blank and status did not load until **Poll now** was pressed;
+  reloading blanked them again. This release restores page-load
+  init (`applyLanguage()` + `refreshStatus()`, which sets the
+  default date and loads clips once) with a regression test.
+  Polling and data were unaffected.
+
 ## 0.7.3
 
 - **Gỡ nút chẩn đoán My Activity của 0.7.2.** Test thật

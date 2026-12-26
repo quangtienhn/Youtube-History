@@ -180,8 +180,8 @@ phiên đăng nhập tay. Test thật 2026-12-26: khung đăng nhập mở ra
 đã đăng nhập và thấy lịch sử, nhưng bấm nút điều hướng sang My
 Activity làm Google huỷ phiên (signed-out), poll sau đó trả 0
 mục và guard snapshot giữ nguyên dữ liệu cũ. **Đang ở 0.7.2 thì
-đừng bấm nút đó**; hãy cập nhật 0.7.3 (đã gỡ nút) và đăng nhập
-lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
+đừng bấm nút đó**; hãy cập nhật 0.7.4 (đã gỡ nút, kèm sửa
+panel trống nhãn của 0.7.3) và đăng nhập lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
 trong add-on coi như đóng; giờ ghi nhận vẫn là giờ poll.
 
 ### Dữ liệu & backup
@@ -518,8 +518,9 @@ My Activity inside the manual-login session. Real test
 visible, but pressing the button navigated to My Activity and
 Google invalidated the session (signed out); the next poll
 returned 0 entries and the snapshot guard kept existing data.
-**On 0.7.2, do not press that button**; update to 0.7.3 (button
-removed) and sign in manually again if the session broke.
+**On 0.7.2, do not press that button**; update to 0.7.4 (button
+removed, plus the v0.7.3 blank-panel-label fix) and sign in
+manually again if the session broke.
 Exact times via My Activity inside the add-on are closed;
 recorded times remain poll times.
 

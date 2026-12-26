@@ -489,6 +489,10 @@ $('btnCancel').onclick = async () => {
   refreshStatus();
 };
 
+// Panel init on page load: apply static labels, then load status
+// (refreshStatus sets the default date and loads clips once).
+applyLanguage();
+refreshStatus();
 </script>
 </body>
 </html>
