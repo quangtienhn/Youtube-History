@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.3
+
+- **Gỡ nút chẩn đoán My Activity của 0.7.2.** Test thật
+  2026-12-26: phiên đăng nhập tay đang sống và thấy lịch sử, bấm
+  nút điều hướng sang My Activity làm Google huỷ phiên
+  (signed-out), poll trả 0 mục, guard snapshot giữ nguyên dữ
+  liệu. Đang ở 0.7.2 đừng bấm nút đó; cập nhật bản này và đăng
+  nhập lại tay nếu cần. Hướng giờ chính xác qua My Activity
+  trong add-on đã đóng. Mọi tính năng 0.7.1 giữ nguyên. /
+  **Removed the 0.7.2 My Activity diagnostic button.** Real test
+  2026-12-26: in a live signed-in manual session with history
+  visible, pressing it navigated to My Activity and Google
+  invalidated the session (signed out); poll returned 0 entries
+  and the snapshot guard kept existing data. On 0.7.2 do not
+  press it; update and sign in manually again if needed. Exact
+  times via My Activity in the add-on are closed. All v0.7.1
+  features kept.
+
 ## 0.7.2
 
 - **Thử nghiệm chẩn đoán giờ xem chính xác (không ghi DB).** Trong

@@ -62,12 +62,6 @@
     <button id="btnFinish"></button>
     <button id="btnCancel" class="secondary"></button>
   </p>
-  <details style="margin-top:10px">
-    <summary data-i18n="diagHeading"></summary>
-    <p class="muted" data-i18n="diagNote"></p>
-    <p><button id="btnDiag" class="secondary"></button></p>
-    <div id="diagResult" class="muted"></div>
-  </details>
 </div>
 
 <div class="card">
@@ -152,16 +146,6 @@ const STRINGS = {
     refreshNone: 'chưa refresh',
     keywordCounts: 'Từ khoá đã khớp: {list}',
     keywordNone: 'Chưa có clip nào khớp từ khoá.',
-    diagHeading: 'Thử nghiệm: đọc giờ xem chính xác từ My Activity (chẩn đoán, không ghi thống kê)',
-    diagNote: 'Cách thử: 1) Đăng nhập tay trong khung trên. 2) Bấm nút dưới — add-on tự mở My Activity trong chính phiên này và thử đọc giờ xem 2 ngày gần nhất, không ghi vào thống kê. 3) Xem kết quả, rồi bấm “Xong — lưu phiên & poll thử”. Mỗi lần thử cách nhau 10 phút; gặp trang chào/xác minh là dừng ngay, không thử lại.',
-    btnDiag: 'Thử đọc giờ xem My Activity trong phiên này',
-    diagRunning: 'Đang thử đọc My Activity trong phiên đăng nhập… (tối đa 90 giây)',
-    diagResult: 'Kết quả: {status} · cách đọc: {method} · {rows} lượt xem · mới nhất {newest} · cũ nhất {oldest} · mất {elapsed} giây. Chưa ghi vào thống kê.',
-    diagWelcome: 'My Activity vẫn ở trang chào (chưa đăng nhập) — dừng ngay, không thử lại. Hãy đăng nhập tay rồi bấm Xong.',
-    diagChallenge: 'Google hiện trang xác minh/thách thức — dừng ngay, không thử lại. Hoàn tất xác minh tay trong khung rồi bấm Xong.',
-    diagSignIn: 'Đang ở trang đăng nhập — đăng nhập tay xong hãy thử lại sau 10 phút, hoặc bấm Xong để lưu phiên.',
-    diagTimeout: 'Hết thời gian chờ 90 giây — đã dừng.',
-    diagSample: 'Mẫu: {list}',
     pollSuspicious: 'Poll bị từ chối để bảo vệ snapshot: {detail}. Lượt poll tốt tiếp theo sẽ bù.',
   },
   en: {
@@ -231,16 +215,6 @@ const STRINGS = {
     refreshNone: 'never refreshed',
     keywordCounts: 'Matched keywords: {list}',
     keywordNone: 'No clip has matched a keyword yet.',
-    diagHeading: 'Experiment: read exact watch times from My Activity (diagnostic, writes nothing)',
-    diagNote: 'How to test: 1) Sign in manually in the frame above. 2) Click the button below — the add-on opens My Activity inside this very session and tries to read exact watch times for the last 2 days, writing nothing to statistics. 3) Read the result, then click “Done — save session & test poll”. One attempt per 10 minutes; a Welcome/verification page stops it immediately with no retry.',
-    btnDiag: 'Try reading My Activity watch times in this session',
-    diagRunning: 'Trying to read My Activity in the login session… (up to 90s)',
-    diagResult: 'Result: {status} · method: {method} · {rows} watch(es) · newest {newest} · oldest {oldest} · took {elapsed}s. Nothing was written to statistics.',
-    diagWelcome: 'My Activity is still on the Welcome (signed-out) page — stopped immediately, no retry. Sign in manually, then click Done.',
-    diagChallenge: 'Google showed a verification/challenge page — stopped immediately, no retry. Finish verification manually in the frame, then click Done.',
-    diagSignIn: 'On the sign-in page — sign in manually, retry after 10 minutes, or click Done to save the session.',
-    diagTimeout: 'Timed out after 90s — stopped.',
-    diagSample: 'Samples: {list}',
     pollSuspicious: 'Poll rejected to protect the snapshot: {detail}. The next healthy poll will catch up.',
   },
 };
@@ -296,7 +270,6 @@ function applyLanguage() {
   $('btnCleanup').textContent = t('btnCleanup');
   $('btnFinish').textContent = t('btnFinish');
   $('btnCancel').textContent = t('btnCancel');
-  $('btnDiag').textContent = t('btnDiag');
   $('btnLoad').textContent = t('btnLoad');
   $('exportCsv').textContent = t('exportCsv');
   $('exportJson').textContent = t('exportJson');
@@ -516,45 +489,6 @@ $('btnCancel').onclick = async () => {
   refreshStatus();
 };
 
-$('btnDiag').onclick = async () => {
-  $('btnDiag').disabled = true;
-  $('diagResult').textContent = t('diagRunning');
-  try {
-    const r = await fetch('api/myactivity/diag', {method: 'POST'});
-    const res = await r.json();
-    if (!r.ok) {
-      $('diagResult').textContent = t('error', {detail: res.error || r.status});
-    } else if (res.status === 'welcome') {
-      $('diagResult').textContent = t('diagWelcome');
-    } else if (res.status === 'challenge') {
-      $('diagResult').textContent = t('diagChallenge');
-    } else if (res.status === 'sign_in') {
-      $('diagResult').textContent = t('diagSignIn');
-    } else if (res.status === 'timeout') {
-      $('diagResult').textContent = t('diagTimeout');
-    } else {
-      let text = t('diagResult', {
-        status: res.status, method: res.method || '—', rows: res.rows,
-        newest: res.newest ? new Date(res.newest).toLocaleString(t('locale')) : '—',
-        oldest: res.oldest ? new Date(res.oldest).toLocaleString(t('locale')) : '—',
-        elapsed: res.elapsed_seconds});
-      if (res.samples && res.samples.length) {
-        text += ' ' + t('diagSample', {list: res.samples.map(x =>
-          new Date(x.watched_at).toLocaleTimeString(t('locale'),
-            {hour:'2-digit', minute:'2-digit'}) + ' ' + x.title).join(' · ')});
-      }
-      if (res.diagnostics) text += ' [' + JSON.stringify(res.diagnostics) + ']';
-      $('diagResult').textContent = text;
-    }
-  } catch (e) { $('diagResult').textContent = t('error', {detail: e}); }
-  $('btnDiag').disabled = false;
-};
-
-$('btnLoad').onclick = loadClips;
-$('alertsOnly').onchange = loadClips;
-applyLanguage();
-refreshStatus();
-setInterval(refreshStatus, 60000);
 </script>
 </body>
 </html>

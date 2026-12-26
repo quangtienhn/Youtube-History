@@ -17,7 +17,6 @@ from aiohttp import ClientSession, WSMsgType, web
 
 from .browser import NOVNC_PORT, BrowserBusy, BrowserManager, NeedLogin
 from .config import Config
-from .myactivity_diag import TIMEOUT_SECONDS, CooldownError, DiagnosticGate
 from .poller import Poller
 from .store import STATE_UNKNOWN, Store
 
@@ -43,8 +42,6 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
     app.router.add_post("/api/login/start", api_login_start)
     app.router.add_post("/api/login/finish", api_login_finish)
     app.router.add_post("/api/login/cancel", api_login_cancel)
-    app.router.add_post("/api/myactivity/diag", api_myactivity_diag)
-    app["diag_gate"] = DiagnosticGate()
     app.router.add_route("*", "/novnc/{path:.*}", novnc_proxy)
     return app
 
@@ -198,40 +195,6 @@ async def api_login_cancel(request: web.Request) -> web.Response:
     await browser.cancel_login()
     return web.json_response({"status": "cancelled"})
 
-
-async def api_myactivity_diag(request: web.Request) -> web.Response:
-    """Experimental diagnostic only: no DB writes, one attempt per
-    cooldown, requires the live manual-login browser."""
-    import asyncio
-
-    browser: BrowserManager = request.app["browser"]
-    gate: DiagnosticGate = request.app["diag_gate"]
-    if browser.mode.value != "login":
-        return web.json_response(
-            {"error": "Trình duyệt đăng nhập chưa chạy. Bấm “Đăng nhập / Làm mới phiên”, đăng nhập tay trước. / The login browser is not running. Click “Log in / Refresh session” and sign in manually first."},
-            status=409)
-    try:
-        gate.check_and_mark()
-    except CooldownError as exc:
-        return web.json_response(
-            {"error": f"Chờ {exc.retry_after} giây nữa mới thử lại được (mỗi lần thử cách nhau 10 phút). / Wait {exc.retry_after}s before retrying (one attempt per 10 minutes).",
-             "retry_after": exc.retry_after},
-            status=429)
-    try:
-        result = await asyncio.wait_for(
-            browser.run_myactivity_diag(), timeout=TIMEOUT_SECONDS)
-    except asyncio.TimeoutError:
-        return web.json_response(
-            {"status": "timeout", "method": None, "rows": 0, "samples": []})
-    except BrowserBusy as exc:
-        return web.json_response({"error": str(exc)}, status=409)
-    except Exception as exc:  # noqa: BLE001
-        log.exception("myactivity diag failed")
-        return web.json_response(
-            {"error": f"Lỗi chẩn đoán / diagnostic error: {exc}"}, status=500)
-    log.info("My Activity diag: status=%s method=%s rows=%s",
-             result.get("status"), result.get("method"), result.get("rows"))
-    return web.json_response(result)
 
 
 async def novnc_proxy(request: web.Request) -> web.StreamResponse:
