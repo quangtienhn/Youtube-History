@@ -89,6 +89,9 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertNotIn("Phân loại", html)
         self.assertNotIn("pollHistory", html)
         self.assertNotIn("btnDiag", html)  # diagnostic removed in v0.7.3
+        # Regression (v0.7.4): panel init must run on page load, or the
+        # static i18n labels stay blank until the user presses Poll.
+        self.assertIn("applyLanguage();\nrefreshStatus();\n</script>", html)
         self.assertNotIn("google_password", html.lower())
         self.assertNotIn("poll_history", server)
         self.assertNotIn("/api/myactivity/diag", server)
@@ -200,7 +203,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.7.3")
+        self.assertEqual(str(cfg["version"]), "0.7.4")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)
