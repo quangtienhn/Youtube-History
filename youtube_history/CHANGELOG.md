@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.5
+
+- **Panel không còn bị cache cũ che mất bản mới.** Sau khi cập
+  nhật 0.7.4, khung ingress của HA vẫn phục vụ HTML 0.7.3 trống
+  nhãn từ cache trình duyệt; chỉ khi mở Web UI ở tab riêng và
+  tắt cache mới thấy chữ (kiểm chứng 2026-12-27). Bản này phục
+  vụ trang panel với `Cache-Control: no-cache, no-store,
+  must-revalidate` để mỗi lần mở panel đều lấy HTML của bản
+  đang chạy, kèm test chống tái diễn. API và dữ liệu không đổi.
+  / **Panel no longer masked by a stale cache.** After updating
+  to 0.7.4, the HA ingress frame kept serving the cached 0.7.3
+  blank-label HTML; text only appeared in a separate Web UI tab
+  with the browser cache disabled (verified 2026-12-27). This
+  release serves the panel page with `Cache-Control: no-cache,
+  no-store, must-revalidate` so every panel load fetches the
+  running version's HTML, with a regression test. API and data
+  are unchanged.
+
 ## 0.7.4
 
 - **Sửa panel trống nhãn khi mở trang (lỗi của 0.7.3).** Khi gỡ nút

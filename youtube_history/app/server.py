@@ -22,6 +22,10 @@ from .store import STATE_UNKNOWN, Store
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
+# Panel HTML must never be served from a stale ingress/browser cache:
+# after the 0.7.4 update the HA frame kept serving the cached 0.7.3
+# blank-label page until the cache was bypassed (2026-12-27).
+PANEL_CACHE_CONTROL = "no-cache, no-store, must-revalidate"
 
 
 def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller) -> web.Application:
@@ -47,7 +51,10 @@ def build_app(cfg: Config, store: Store, browser: BrowserManager, poller: Poller
 
 
 async def index(request: web.Request) -> web.Response:
-    return web.FileResponse(STATIC_DIR / "index.html")
+    return web.FileResponse(
+        STATIC_DIR / "index.html",
+        headers={"Cache-Control": PANEL_CACHE_CONTROL},
+    )
 
 
 async def health(request: web.Request) -> web.Response:

@@ -96,6 +96,12 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertNotIn("poll_history", server)
         self.assertNotIn("/api/myactivity/diag", server)
         self.assertNotIn("google_password", server.lower())
+        # Regression (v0.7.5): panel HTML is served no-cache so a stale
+        # ingress iframe cache cannot keep showing the previous
+        # version's page after an update (seen 2026-12-27).
+        self.assertIn(
+            'PANEL_CACHE_CONTROL = "no-cache, no-store, must-revalidate"', server)
+        self.assertIn('headers={"Cache-Control": PANEL_CACHE_CONTROL}', server)
 
 
 class CleanupBatchTest(unittest.TestCase):
@@ -203,7 +209,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.7.4")
+        self.assertEqual(str(cfg["version"]), "0.7.5")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)
