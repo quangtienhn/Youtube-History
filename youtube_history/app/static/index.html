@@ -7,13 +7,20 @@
 <style>
   /* Giao diện 1 (TV Guard v0.7.1 standard): colours follow the HA
      theme read live from the parent page (see applyHaTheme below);
-     fallback is light cream, white thin-bordered rounded cards,
-     navy text, teal accent. */
+     fallback is light cream, white rounded cards, navy text, teal
+     accent. Card/button frames are deliberately CLEAR (v0.8.1,
+     user feedback vs TV Guard screenshot): frame colours are mixed
+     from the theme text colour, not HA's faint divider colour, so
+     regions stay distinct in light and dark themes. */
   :root {
     --yh-bg: #f3ead9; --yh-card: #fffdf8; --yh-surface: #f7f0e1;
     --yh-text: #16324a; --yh-muted: #5d7183; --yh-border: #ddd2bd;
     --yh-accent: #0e7c74; --yh-on-accent: #ffffff;
     --yh-ok: #137333; --yh-bad: #b3261e;
+    --yh-frame: color-mix(in srgb, var(--yh-text) 34%, var(--yh-card));
+    --yh-frame-strong: color-mix(in srgb, var(--yh-text) 52%, var(--yh-card));
+    --yh-row: color-mix(in srgb, var(--yh-text) 20%, var(--yh-card));
+    --yh-label: color-mix(in srgb, var(--yh-text) 78%, var(--yh-card));
   }
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -22,42 +29,46 @@
   .wrap { max-width: 1100px; margin: 0 auto; }
   header { display: flex; align-items: center; justify-content: space-between;
     gap: 12px; margin: 2px 2px 14px; }
-  h1 { font-size: 19px; margin: 0; }
-  h2 { font-size: 15px; margin: 0 0 8px; }
-  .card { background: var(--yh-card); border: 1px solid var(--yh-border);
-    border-radius: 14px; padding: 14px 16px; margin: 0 0 14px;
-    box-shadow: 0 1px 3px rgba(22,50,74,.06); }
+  h1 { font-size: 20px; font-weight: 800; margin: 0; }
+  h2 { font-size: 17px; font-weight: 800; margin: 0 0 10px; }
+  .card { background: var(--yh-card); border: 1.5px solid var(--yh-frame);
+    border-radius: 16px; padding: 16px 18px; margin: 0 0 16px;
+    box-shadow: 0 2px 8px rgba(22,50,74,.10); }
   .zones { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
   .zone { padding: 0 16px; min-width: 0; }
   .zone:first-child { padding-left: 0; }
-  .zone + .zone { border-left: 1px solid var(--yh-border); }
-  .zone .label { font-size: 12px; font-weight: 600; color: var(--yh-muted);
-    text-transform: uppercase; letter-spacing: .04em; }
+  .zone + .zone { border-left: 1.5px solid var(--yh-frame); }
+  .zone .label { font-size: 12px; font-weight: 700; color: var(--yh-label);
+    text-transform: uppercase; letter-spacing: .09em; margin-bottom: 4px; }
   .big { font-size: 26px; font-weight: 700; line-height: 1.2; }
   button { background: var(--yh-card); color: var(--yh-text);
-    border: 1px solid var(--yh-border); border-radius: 10px;
-    padding: 8px 14px; cursor: pointer; font: inherit; margin: 0 8px 8px 0; }
+    border: 1.5px solid var(--yh-frame-strong); border-radius: 12px;
+    padding: 9px 16px; cursor: pointer; font: inherit; font-weight: 600;
+    margin: 0 8px 8px 0; }
   button.primary { background: var(--yh-accent); color: var(--yh-on-accent);
     border-color: var(--yh-accent); font-weight: 600; }
-  button:hover { border-color: var(--yh-accent); }
+  button:hover { border-color: var(--yh-accent); background: var(--yh-surface); }
+  button.primary:hover { background: var(--yh-accent); filter: brightness(1.08); }
   button:focus-visible, a:focus-visible, input:focus-visible {
     outline: 2px solid var(--yh-accent); outline-offset: 2px; }
   button:disabled { opacity: .5; cursor: wait; }
   .tablewrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  td, th { padding: 6px 8px; border-bottom: 1px solid var(--yh-border);
+  td, th { padding: 7px 8px; border-bottom: 1px solid var(--yh-row);
     text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  th { font-size: 12px; color: var(--yh-muted); text-transform: uppercase;
-    letter-spacing: .04em; }
+  th { font-size: 12px; font-weight: 700; color: var(--yh-label);
+    text-transform: uppercase; letter-spacing: .08em;
+    border-bottom: 1.5px solid var(--yh-frame); }
   a { color: var(--yh-accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
   .ok { color: var(--yh-ok); } .bad { color: var(--yh-bad); }
   .muted { color: var(--yh-muted); font-size: 13px; }
   .warn { color: var(--yh-bad); font-weight: 600; }
-  iframe { width: 100%; height: 640px; border: 1px solid var(--yh-border);
+  iframe { width: 100%; height: 640px; border: 1.5px solid var(--yh-frame-strong);
     border-radius: 10px; background: #000; }
   input[type=date] { background: var(--yh-surface); color: var(--yh-text);
-    border: 1px solid var(--yh-border); border-radius: 10px;
+    border: 1.5px solid var(--yh-frame-strong); border-radius: 12px;
+    font-weight: 600;
     padding: 7px 10px; font: inherit; margin: 0 8px 8px 0; }
   .langbar { display: flex; gap: 4px; flex: none; }
   .langbar button { padding: 4px 12px; margin: 0; border-radius: 999px; }
@@ -65,12 +76,12 @@
     color: var(--yh-on-accent); border-color: var(--yh-accent); }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   details { margin-top: 6px; }
-  summary { cursor: pointer; color: var(--yh-muted); }
+  summary { cursor: pointer; color: var(--yh-text); font-weight: 700; }
   @media (max-width: 720px) {
     body { padding: 10px; }
     .zones { grid-template-columns: 1fr; gap: 10px; }
     .zone { padding: 0; }
-    .zone + .zone { border-left: 0; border-top: 1px solid var(--yh-border);
+    .zone + .zone { border-left: 0; border-top: 1.5px solid var(--yh-frame);
       padding-top: 10px; }
     td, th { padding: 5px 5px; font-size: 13px; }
     col { width: auto !important; }

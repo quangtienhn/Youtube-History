@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.8.1
+
+- **Khung panel rõ nét (Giao diện 1).** Bản 0.8.0 viền thẻ/nút quá
+  mờ so với panel TV Guard (phản hồi kèm ảnh 2026-12-28): viền nay
+  suy từ màu chữ của theme HA (color-mix) thay vì màu divider mờ,
+  thẻ/nút/vạch ngăn vùng/table header viền 1.5px rõ ở cả theme
+  sáng và tối, tiêu đề mục đậm hơn, nhãn nhóm in hoa giãn chữ.
+  Màu vẫn theo theme HA đọc trực tiếp từ trang cha, dự phòng
+  kem/navy/teal ngoài HA. Chức năng/dữ liệu/lõi poll không đổi.
+  README/DOCS song ngữ rà lại: sửa dòng giới hạn tiếng Việt đã cũ
+  về xem lại, cập nhật mốc phiên bản.
+  / **Clearly framed panel (Giao diện 1).** v0.8.0 card/button
+  borders were too faint next to the TV Guard panel (screenshot
+  feedback 2026-12-28): borders now derive from the HA theme text
+  colour (color-mix) instead of the faint divider colour;
+  cards/buttons/zone dividers/table headers get clear 1.5px
+  frames in light and dark themes, bolder section headings,
+  uppercase letter-spaced group labels. Colours still follow the
+  HA theme read live from the parent page, cream/navy/teal
+  fallback outside HA. Functions/data/poll core unchanged.
+  Bilingual README/DOCS reviewed: stale Vietnamese rewatch
+  limitation fixed, version references updated.
+
 ## 0.8.0
 
 - **Panel theo theme HA (Giao diện 1) + cột Thời lượng + version

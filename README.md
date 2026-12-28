@@ -78,8 +78,9 @@ trên máy HAOS, reload App store, cài từ mục **Local apps**.
 
 - Giờ ghi nhận là **giờ add-on lần đầu nhìn thấy clip** trong lịch sử
   (sai số tới một chu kỳ poll, mặc định 10 phút), không phải giờ bấm play.
-- **Không có** số lần play chính xác, thời lượng đã xem, hay thiết bị nào
-  đã mở clip. Xem lại cùng một clip có thể không được đếm thêm.
+- **Không có** số lần play chính xác, thời lượng đã xem thật, hay thiết bị
+  nào đã mở clip. Xem lại được ghi thêm theo thứ tự xem (chuỗi xem lại
+  khôi phục đúng thứ tự cũ có thể đếm thiếu).
 - Clip xem khi chưa đăng nhập tài khoản riêng, tắt lịch sử xem, hoặc xem
   quá nhiều clip (Shorts lướt nhanh) vượt độ sâu lịch sử lấy mỗi lần poll
   (`history_depth`, mặc định 200) sẽ bị thiếu.
@@ -137,7 +138,8 @@ hiện dòng sức khoẻ phiên (poll OK gần nhất, lỗi liên tiếp, tu�
 cookie, refresh gần nhất, số mục/depth, version yt-dlp — cảnh báo
 khi quá 90 ngày tuổi). Từ 0.8.0 panel theo màu theme HA đang dùng
 (đọc trực tiếp từ trang HA cha, sáng/tối/tuỳ chỉnh; ngoài HA dùng
-nền kem/chữ navy/accent teal), bảng clip có cột **Thời lượng**
+nền kem/chữ navy/accent teal), khung thẻ/nút rõ nét ở cả theme
+sáng và tối (0.8.1), bảng clip có cột **Thời lượng**
 (m:ss hoặc h:mm:ss, từ dữ liệu đã lưu, không gọi API thêm).
 Panel có nút chuyển ngôn ngữ **VI | EN** (mặc định tiếng Việt, nhớ lựa
 chọn); thông báo trong HA hiển thị song ngữ Việt/Anh. Danh sách từ khoá
@@ -151,7 +153,7 @@ phiên đăng nhập tay. Test thật 2026-12-26: khung đăng nhập mở ra
 đã đăng nhập và thấy lịch sử, nhưng bấm nút điều hướng sang My
 Activity làm Google huỷ phiên (signed-out), poll sau đó trả 0
 mục và guard snapshot giữ nguyên dữ liệu cũ. **Đang ở 0.7.2 thì
-đừng bấm nút đó**; hãy cập nhật 0.8.0 (đã gỡ nút, sửa panel
+đừng bấm nút đó**; hãy cập nhật 0.8.1 (đã gỡ nút, sửa panel
 trống nhãn của 0.7.3 và chống cache panel cũ) và đăng nhập lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
 trong add-on coi như đóng; giờ ghi nhận vẫn là giờ poll.
 
@@ -321,7 +323,7 @@ clip; session transitions to `NEED_LOGIN`/recovery fire
 entries/depth, yt-dlp version — warning past 90 days old). Since
 0.8.0 the panel follows the active HA theme (read live from the HA
 parent page, light/dark/custom; cream/navy/teal fallback outside
-HA) and clip tables show a **Duration** column (m:ss or h:mm:ss,
+HA), with clearly framed cards/buttons in light and dark (0.8.1) and clip tables show a **Duration** column (m:ss or h:mm:ss,
 from stored data, no extra API calls).
 The panel has a **VI | EN** language toggle (Vietnamese by default,
 choice remembered); HA notifications are shown bilingually
@@ -348,7 +350,7 @@ My Activity inside the manual-login session. Real test
 visible, but pressing the button navigated to My Activity and
 Google invalidated the session (signed out); the next poll
 returned 0 entries and the snapshot guard kept existing data.
-**On 0.7.2, do not press that button**; update to 0.8.0 (button removed, the v0.7.3
+**On 0.7.2, do not press that button**; update to 0.8.1 (button removed, the v0.7.3
 blank-panel-label fix, and stale panel cache prevention) and sign in
 manually again if the session broke.
 Exact times via My Activity inside the add-on are closed;
