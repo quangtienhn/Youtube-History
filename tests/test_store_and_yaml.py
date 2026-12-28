@@ -119,6 +119,13 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertIn("applyHaTheme", html)
         # Shortened snapshot description (one line, both languages).
         self.assertIn("Mới nhất trước, đúng thứ yt-dlp trả về", html)
+        # v0.8.1: clear Giao diện 1 frames (user feedback: v0.8.0
+        # borders too faint vs TV Guard). Frames derive from the
+        # theme text colour, not HA's faint divider colour.
+        self.assertIn("--yh-frame: color-mix(in srgb, var(--yh-text)", html)
+        self.assertIn("border: 1.5px solid var(--yh-frame)", html)
+        self.assertIn("border: 1.5px solid var(--yh-frame-strong)", html)
+        self.assertIn("letter-spacing: .09em", html)
         self.assertNotIn("Ghi nhận theo thứ tự: các clip trên đầu", html)
 
 
@@ -227,7 +234,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.8.0")
+        self.assertEqual(str(cfg["version"]), "0.8.1")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)

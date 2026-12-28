@@ -172,7 +172,9 @@ private thử tối đa 3 lần rồi bỏ qua).
   đỏ khi quá 90 ngày tuổi — cập nhật add-on để rebuild image).
 - Từ 0.8.0 panel theo màu theme HA đang dùng, đọc trực tiếp từ trang
   HA cha (iframe ingress không thừa hưởng biến CSS của HA); ngoài HA
-  dùng nền kem, thẻ trắng viền mỏng bo góc, chữ navy, accent teal.
+  dùng nền kem, thẻ trắng bo góc, chữ navy, accent teal. Khung
+  thẻ/nút rõ nét ở cả theme sáng và tối (0.8.1, viền suy từ màu
+  chữ của theme thay vì màu divider mờ của HA).
   Bảng clip và bảng lịch sử poll cuối có cột **Thời lượng** (m:ss /
   h:mm:ss, — khi không rõ) từ dữ liệu đã lưu, không thumbnail, không
   gọi API thêm; CSV xuất thêm cột `duration_seconds`.
@@ -187,7 +189,7 @@ phiên đăng nhập tay. Test thật 2026-12-26: khung đăng nhập mở ra
 đã đăng nhập và thấy lịch sử, nhưng bấm nút điều hướng sang My
 Activity làm Google huỷ phiên (signed-out), poll sau đó trả 0
 mục và guard snapshot giữ nguyên dữ liệu cũ. **Đang ở 0.7.2 thì
-đừng bấm nút đó**; hãy cập nhật 0.8.0 (đã gỡ nút, sửa panel
+đừng bấm nút đó**; hãy cập nhật 0.8.1 (đã gỡ nút, sửa panel
 trống nhãn của 0.7.3 và chống cache panel cũ) và đăng nhập lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
 trong add-on coi như đóng; giờ ghi nhận vẫn là giờ poll.
 
@@ -446,7 +448,9 @@ backfilled gradually for older clips still missing a channel (up to
 - Since 0.8.0 the panel follows the active HA theme, read live from
   the HA parent page (the ingress iframe does not inherit HA CSS
   variables); outside HA it falls back to a cream background, white
-  thin-bordered rounded cards, navy text and a teal accent. Clip and
+  rounded cards, navy text and a teal accent. Card/button frames
+  are clearly visible in light and dark themes (0.8.1; borders
+  derive from the theme text colour, not HA's faint divider). Clip and
   last-poll history tables show a **Duration** column (m:ss /
   h:mm:ss, — when unknown) from stored data, no thumbnails, no extra
   API calls; CSV export gains a `duration_seconds` column.
@@ -534,7 +538,7 @@ My Activity inside the manual-login session. Real test
 visible, but pressing the button navigated to My Activity and
 Google invalidated the session (signed out); the next poll
 returned 0 entries and the snapshot guard kept existing data.
-**On 0.7.2, do not press that button**; update to 0.8.0 (button removed, the v0.7.3
+**On 0.7.2, do not press that button**; update to 0.8.1 (button removed, the v0.7.3
 blank-panel-label fix, and stale panel cache prevention) and sign in
 manually again if the session broke.
 Exact times via My Activity inside the add-on are closed;
