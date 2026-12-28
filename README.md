@@ -134,7 +134,11 @@ event/notification tắt riêng được. Bật `clip_event_enabled` để nhậ
 event `youtube_history_clip` cho mọi clip; phiên chuyển
 `NEED_LOGIN`/hồi phục bắn event `youtube_history_session`. Panel cũng
 hiện dòng sức khoẻ phiên (poll OK gần nhất, lỗi liên tiếp, tuổi
-cookie, refresh gần nhất, số mục/depth).
+cookie, refresh gần nhất, số mục/depth, version yt-dlp — cảnh báo
+khi quá 90 ngày tuổi). Từ 0.8.0 panel theo màu theme HA đang dùng
+(đọc trực tiếp từ trang HA cha, sáng/tối/tuỳ chỉnh; ngoài HA dùng
+nền kem/chữ navy/accent teal), bảng clip có cột **Thời lượng**
+(m:ss hoặc h:mm:ss, từ dữ liệu đã lưu, không gọi API thêm).
 Panel có nút chuyển ngôn ngữ **VI | EN** (mặc định tiếng Việt, nhớ lựa
 chọn); thông báo trong HA hiển thị song ngữ Việt/Anh. Danh sách từ khoá
 mẫu là tiếng Việt, hướng tới trẻ dưới 10 tuổi, sửa/thêm được trong
@@ -147,7 +151,7 @@ phiên đăng nhập tay. Test thật 2026-12-26: khung đăng nhập mở ra
 đã đăng nhập và thấy lịch sử, nhưng bấm nút điều hướng sang My
 Activity làm Google huỷ phiên (signed-out), poll sau đó trả 0
 mục và guard snapshot giữ nguyên dữ liệu cũ. **Đang ở 0.7.2 thì
-đừng bấm nút đó**; hãy cập nhật 0.7.5 (đã gỡ nút, sửa panel
+đừng bấm nút đó**; hãy cập nhật 0.8.0 (đã gỡ nút, sửa panel
 trống nhãn của 0.7.3 và chống cache panel cũ) và đăng nhập lại tay nếu phiên đã hỏng. Hướng giờ chính xác qua My Activity
 trong add-on coi như đóng; giờ ghi nhận vẫn là giờ poll.
 
@@ -314,7 +318,11 @@ and the event/notification can be toggled separately. Enable
 clip; session transitions to `NEED_LOGIN`/recovery fire
 `youtube_history_session`. The panel also shows a session-health line
 (last OK poll, consecutive failures, cookie age, last refresh,
-entries/depth).
+entries/depth, yt-dlp version — warning past 90 days old). Since
+0.8.0 the panel follows the active HA theme (read live from the HA
+parent page, light/dark/custom; cream/navy/teal fallback outside
+HA) and clip tables show a **Duration** column (m:ss or h:mm:ss,
+from stored data, no extra API calls).
 The panel has a **VI | EN** language toggle (Vietnamese by default,
 choice remembered); HA notifications are shown bilingually
 (Vietnamese/English). The preset keywords are Vietnamese, aimed at
@@ -340,7 +348,7 @@ My Activity inside the manual-login session. Real test
 visible, but pressing the button navigated to My Activity and
 Google invalidated the session (signed out); the next poll
 returned 0 entries and the snapshot guard kept existing data.
-**On 0.7.2, do not press that button**; update to 0.7.5 (button removed, the v0.7.3
+**On 0.7.2, do not press that button**; update to 0.8.0 (button removed, the v0.7.3
 blank-panel-label fix, and stale panel cache prevention) and sign in
 manually again if the session broke.
 Exact times via My Activity inside the add-on are closed;

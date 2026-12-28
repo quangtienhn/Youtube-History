@@ -204,6 +204,7 @@ class SnapshotDebugTest(unittest.TestCase):
         self.assertEqual([h["position"] for h in debug["head"]], [1, 2, 3, 4])
         self.assertEqual(debug["head"][1]["channel"], "Kênh K")
         self.assertEqual(debug["head"][0]["video_id"], "new1")
+        self.assertIn("duration", debug["head"][0])
 
     def test_rewatch_split(self):
         previous = ["a", "b", "c"]

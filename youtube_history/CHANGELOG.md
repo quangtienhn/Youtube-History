@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.0
+
+- **Panel theo theme HA (Giao diện 1) + cột Thời lượng + version
+  yt-dlp.** Màu panel đọc trực tiếp từ trang HA cha (iframe ingress
+  không thừa hưởng biến CSS của HA) nên theo theme sáng/tối/tuỳ
+  chỉnh đang dùng, đổi theme không cần reload; ngoài HA dùng nền
+  kem, thẻ trắng viền mỏng bo góc, chữ navy, accent teal, nút viền
+  + nút chính đặc. Tổng quan chia vùng có vạch ngăn, xếp dọc trên
+  điện thoại, không tràn ngang 360/390/430px. Bảng clip theo ngày
+  và bảng lịch sử poll cuối thêm cột **Thời lượng** (m:ss /
+  h:mm:ss, — khi không rõ) từ dữ liệu đã lưu — không thumbnail,
+  không gọi API thêm; CSV thêm cột `duration_seconds`. Dòng sức
+  khoẻ phiên hiện version yt-dlp, cảnh báo đỏ khi quá 90 ngày tuổi
+  (cập nhật add-on để rebuild image). Mô tả dài trong panel rút gọn
+  còn một dòng. Lõi poll/dữ liệu không đổi.
+  / **HA-themed panel (Giao diện 1) + Duration column + yt-dlp
+  version.** Panel colours are read live from the HA parent page
+  (the ingress iframe does not inherit HA CSS variables), so the
+  panel follows the active light/dark/custom theme without a
+  reload; outside HA it falls back to a cream background, white
+  thin-bordered rounded cards, navy text, teal accent, outline
+  buttons plus a solid primary. Overview zones with dividers stack
+  on phones with no horizontal overflow at 360/390/430px. The
+  clips-by-day and last-poll history tables gain a **Duration**
+  column (m:ss / h:mm:ss, — when unknown) from stored data — no
+  thumbnails, no extra API calls; CSV gains `duration_seconds`.
+  The session-health line shows the yt-dlp version with a red
+  warning past 90 days old (update the add-on to rebuild the
+  image). Long panel descriptions trimmed to one line. Poll core
+  and data unchanged.
+
 ## 0.7.5
 
 - **Panel không còn bị cache cũ che mất bản mới.** Sau khi cập

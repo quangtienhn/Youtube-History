@@ -102,6 +102,24 @@ class SnapshotDebugStoreTest(unittest.TestCase):
         self.assertIn(
             'PANEL_CACHE_CONTROL = "no-cache, no-store, must-revalidate"', server)
         self.assertIn('headers={"Cache-Control": PANEL_CACHE_CONTROL}', server)
+        # v0.8.0: duration column (stored data, no thumbnail/API),
+        # yt-dlp version in health line, Giao diện 1 HA-theme reading.
+        self.assertIn("colDuration", html)
+        self.assertIn("formatDuration(c.duration)", html)
+        self.assertNotIn("i.ytimg.com", html)
+        self.assertIn("ytdlpStale", html)
+        self.assertIn("ytdlp_health", server)
+        for var in ("--primary-background-color", "--card-background-color",
+                    "--secondary-background-color", "--primary-text-color",
+                    "--secondary-text-color", "--divider-color",
+                    "--primary-color"):
+            self.assertIn(var, html)
+        self.assertIn("home-assistant", html)
+        self.assertIn("MutationObserver", html)
+        self.assertIn("applyHaTheme", html)
+        # Shortened snapshot description (one line, both languages).
+        self.assertIn("Mới nhất trước, đúng thứ yt-dlp trả về", html)
+        self.assertNotIn("Ghi nhận theo thứ tự: các clip trên đầu", html)
 
 
 class CleanupBatchTest(unittest.TestCase):
@@ -209,7 +227,7 @@ class YamlTest(unittest.TestCase):
 
         cfg = yaml.safe_load((ROOT / "youtube_history" / "config.yaml").read_text())
         self.assertEqual(cfg["slug"], "youtube_history")
-        self.assertEqual(str(cfg["version"]), "0.7.5")
+        self.assertEqual(str(cfg["version"]), "0.8.0")
         self.assertEqual(cfg["arch"], ["amd64"])
         self.assertTrue(cfg["ingress"])
         self.assertEqual(cfg["ingress_port"], 8099)
