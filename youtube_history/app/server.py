@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import logging
+import subprocess
 import time
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .browser import NOVNC_PORT, BrowserBusy, BrowserManager, NeedLogin
 from .config import Config
 from .poller import Poller
 from .store import STATE_UNKNOWN, Store
+from .ytdlp_version import ytdlp_health
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -87,6 +89,26 @@ async def api_status(request: web.Request) -> web.Response:
     )
 
 
+_YTDLP_VERSION: str | None = None
+_YTDLP_VERSION_READ = False
+
+
+def _ytdlp_version() -> str | None:
+    """Installed yt-dlp version, read once (image-fixed at build)."""
+    global _YTDLP_VERSION, _YTDLP_VERSION_READ
+    if not _YTDLP_VERSION_READ:
+        _YTDLP_VERSION_READ = True
+        try:
+            out = subprocess.run(
+                ["yt-dlp", "--version"], capture_output=True,
+                text=True, timeout=10,
+            )
+            _YTDLP_VERSION = out.stdout.strip() or None
+        except Exception as exc:  # noqa: BLE001 - health line only
+            log.warning("yt-dlp --version failed: %s", exc)
+    return _YTDLP_VERSION
+
+
 def _session_health(cfg: Config, store: Store) -> dict:
     health = store.poll_health()
     try:
@@ -105,6 +127,7 @@ def _session_health(cfg: Config, store: Store) -> dict:
         "history_depth": cfg.history_depth,
         "cookie_age_seconds": cookie_age,
         "last_cookie_refresh": refresh,
+        **ytdlp_health(_ytdlp_version(), store.now().date()),
     }
 
 
@@ -138,9 +161,9 @@ async def api_export(request: web.Request) -> web.Response:
         )
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["first_seen_at", "title", "channel", "url", "video_id", "matched_keyword"])
+    writer.writerow(["first_seen_at", "title", "channel", "url", "video_id", "duration_seconds", "matched_keyword"])
     for c in clips:
-        writer.writerow([c["first_seen_at"], c["title"], c["channel"], c["url"], c["video_id"], c.get("matched_keyword", "")])
+        writer.writerow([c["first_seen_at"], c["title"], c["channel"], c["url"], c["video_id"], c.get("duration") or "", c.get("matched_keyword", "")])
     return web.Response(
         text=buf.getvalue(),
         content_type="text/csv",

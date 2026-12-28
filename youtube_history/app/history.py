@@ -181,6 +181,7 @@ def snapshot_debug(previous_ids: list[str] | None, current: list[Clip],
             "title": clip.title,
             "channel": clip.channel or channels.get(clip.video_id, ""),
             "url": clip.url,
+            "duration": clip.duration,
             "recorded_at": recorded_times.get(clip.video_id),
         })
     return {
